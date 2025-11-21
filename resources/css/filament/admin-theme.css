@@ -1,0 +1,86 @@
+/**
+ * POPSPACE Admin Theme for Filament
+ * Styles personnalisés appliqués par-dessus le thème Filament
+ */
+
+/* Couleurs POPSPACE en variables CSS */
+:root {
+    --popspace-primary: #217EFD;
+    --popspace-primary-dark: #1a66d9;
+    --popspace-primary-light: rgba(33, 126, 253, 0.1);
+    --popspace-gradient: linear-gradient(135deg, #217EFD 0%, #1a66d9 100%);
+}
+
+/* Logo dans la sidebar - taille réduite */
+.fi-sidebar-header img,
+.fi-simple-header img {
+    max-height: 2.5rem !important;
+    width: auto !important;
+}
+
+/* Header/Topbar avec gradient POPSPACE */
+.fi-topbar {
+    background: var(--popspace-gradient) !important;
+    border-bottom: none !important;
+}
+
+.fi-topbar * {
+    color: white !important;
+}
+
+/* Sidebar header avec fond subtil */
+.fi-sidebar-header {
+    background: linear-gradient(135deg, rgba(33, 126, 253, 0.05), rgba(26, 102, 217, 0.02)) !important;
+    border-radius: 0.75rem !important;
+    padding: 1rem !important;
+}
+
+/* Navigation items actifs */
+.fi-sidebar-item-button[aria-current="page"],
+.fi-sidebar-item-button.fi-active {
+    background-color: var(--popspace-primary-light) !important;
+    border-left: 3px solid var(--popspace-primary) !important;
+    color: var(--popspace-primary) !important;
+}
+
+/* Boutons primaires avec gradient */
+button[type="submit"],
+.fi-btn-primary,
+.filament-button-primary {
+    background: var(--popspace-gradient) !important;
+    border: none !important;
+    box-shadow: 0 4px 15px rgba(33, 126, 253, 0.3) !important;
+    transition: all 0.3s ease !important;
+}
+
+button[type="submit"]:hover,
+.fi-btn-primary:hover,
+.filament-button-primary:hover {
+    box-shadow: 0 8px 25px rgba(33, 126, 253, 0.4) !important;
+    transform: translateY(-2px) !important;
+}
+
+/* Liens */
+a {
+    color: var(--popspace-primary) !important;
+}
+
+a:hover {
+    color: var(--popspace-primary-dark) !important;
+}
+
+/* Inputs en focus */
+input:focus,
+textarea:focus,
+select:focus {
+    border-color: var(--popspace-primary) !important;
+    box-shadow: 0 0 0 3px var(--popspace-primary-light) !important;
+    outline: none !important;
+}
+
+/* Checkbox et radio en focus/checked */
+input[type="checkbox"]:checked,
+input[type="radio"]:checked {
+    background-color: var(--popspace-primary) !important;
+    border-color: var(--popspace-primary) !important;
+}

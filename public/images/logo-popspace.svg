@@ -1,0 +1,13 @@
+<svg width="200" height="50" viewBox="0 0 200 50" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Sparkles Icon -->
+  <g transform="translate(5, 10)">
+    <path d="M15 5L16.5 11L22 12.5L16.5 14L15 20L13.5 14L8 12.5L13.5 11L15 5Z" fill="#217EFD"/>
+    <path d="M23 15L24 18L27 19L24 20L23 23L22 20L19 19L22 18L23 15Z" fill="#217EFD" opacity="0.7"/>
+    <path d="M7 18L8 21L11 22L8 23L7 26L6 23L3 22L6 21L7 18Z" fill="#217EFD" opacity="0.7"/>
+  </g>
+
+  <!-- POPSPACE Text -->
+  <text x="45" y="35" font-family="'Inter', 'Arial', sans-serif" font-size="24" font-weight="700" fill="#217EFD">
+    POPSPACE
+  </text>
+</svg>

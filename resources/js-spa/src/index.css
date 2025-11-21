@@ -1,0 +1,175 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
+All colors MUST be HSL.
+*/
+
+@layer base {
+  :root {
+    --background: 200 24% 95%; /* #F1F5F7 */
+    --foreground: 0 0% 15%;
+
+    --card: 0 0% 100%; /* #FFFFFF */
+    --card-foreground: 0 0% 15%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 15%;
+
+    --primary: 211 98% 56%; /* #217EFD bleu principal */
+    --primary-foreground: 0 0% 100%;
+    --primary-hover: 211 98% 50%;
+
+    --secondary: 0 0% 70%; /* #B3B3B3 gris */
+    --secondary-foreground: 0 0% 100%;
+
+    --muted: 200 20% 90%;
+    --muted-foreground: 0 0% 45%;
+
+    --accent: 211 95% 92%;
+    --accent-foreground: 211 98% 56%;
+
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 200 15% 85%;
+    --input: 200 15% 90%;
+    --ring: 211 98% 56%;
+
+    --radius: 0.75rem;
+
+    /* Sidebar */
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 0 0% 15%;
+    --sidebar-primary: 211 98% 56%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 211 95% 92%;
+    --sidebar-accent-foreground: 211 98% 56%;
+    --sidebar-border: 200 15% 85%;
+    --sidebar-ring: 211 98% 56%;
+
+    /* Gradients */
+    --gradient-hero: linear-gradient(135deg, hsl(211 98% 56%) 0%, hsl(211 98% 48%) 100%);
+    --gradient-card: linear-gradient(180deg, hsl(0 0% 100%) 0%, hsl(200 24% 98%) 100%);
+    
+    /* Shadows */
+    --shadow-sm: 0 1px 2px 0 hsl(211 98% 56% / 0.05);
+    --shadow-md: 0 4px 12px -2px hsl(211 98% 56% / 0.12);
+    --shadow-lg: 0 20px 40px -12px hsl(211 98% 56% / 0.25);
+    
+    /* Transitions */
+    --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .dark {
+    --background: 222 47% 11%; /* #0F172A slate-900 */
+    --foreground: 210 40% 96%; /* #F1F5F9 slate-100 */
+
+    --card: 215 25% 17%; /* #1E293B slate-800 */
+    --card-foreground: 210 40% 96%;
+
+    --popover: 215 25% 17%;
+    --popover-foreground: 210 40% 96%;
+
+    --primary: 217 91% 60%; /* #3B82F6 blue-500 */
+    --primary-foreground: 0 0% 100%;
+    --primary-hover: 217 91% 55%;
+
+    --secondary: 215 20% 30%;
+    --secondary-foreground: 210 40% 96%;
+
+    --muted: 215 25% 27%; /* #334155 slate-700 */
+    --muted-foreground: 215 16% 57%; /* #94A3B8 slate-400 */
+
+    --accent: 217 91% 60%;
+    --accent-foreground: 222 47% 11%;
+
+    --destructive: 0 62.8% 50%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 215 25% 27%; /* #334155 slate-700 */
+    --input: 215 25% 17%;
+    --ring: 217 91% 60%;
+
+    /* Sidebar dark mode */
+    --sidebar-background: 215 25% 17%;
+    --sidebar-foreground: 210 40% 96%;
+    --sidebar-primary: 217 91% 60%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 215 25% 27%;
+    --sidebar-accent-foreground: 217 91% 60%;
+    --sidebar-border: 215 25% 27%;
+    --sidebar-ring: 217 91% 60%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+  }
+
+  /* Mobile optimizations */
+  @media (max-width: 768px) {
+    body {
+      font-size: 16px; /* Prevent zoom on input focus on iOS */
+    }
+  }
+
+  /* Smooth scrolling */
+  html {
+    scroll-behavior: smooth;
+  }
+
+  /* Prevent text selection on touch for interactive elements */
+  button, 
+  [role="button"],
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Ensure minimum touch target size */
+  @media (pointer: coarse) {
+    button,
+    a,
+    [role="button"] {
+      min-height: 44px;
+      min-width: 44px;
+    }
+  }
+
+  /* Disable pull-to-refresh on mobile browsers */
+  @media (max-width: 768px) {
+    body {
+      overscroll-behavior-y: contain;
+    }
+  }
+}
+
+/* Custom scrollbar for webkit browsers */
+@layer utilities {
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-track {
+    @apply bg-transparent;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    @apply bg-muted rounded-full;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+    @apply bg-muted-foreground/50;
+  }
+}
+
