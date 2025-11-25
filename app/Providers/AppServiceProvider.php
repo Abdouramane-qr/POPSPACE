@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Facades\Event;
+use App\Services\Payments\PaymentGateway;
+use App\Services\Payments\BceaoPispiGateway;
 
 // PopSpace Events
 use App\Events\ParrainCreated;
@@ -26,7 +28,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(PaymentGateway::class, BceaoPispiGateway::class);
     }
 
     /**

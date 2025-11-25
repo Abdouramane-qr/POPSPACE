@@ -2,8 +2,8 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -12,14 +12,20 @@ return new class extends Migration
      */
     public function up(): void
     {
-        // Create collaboration_status enum
-        DB::statement("CREATE TYPE collaboration_status AS ENUM ('in_progress', 'completed', 'cancelled')");
+        $isPgsql = DB::connection()->getDriverName() === 'pgsql';
 
-        // Create collaboration_payment_status enum (renamed to avoid conflict)
-        DB::statement("CREATE TYPE collaboration_payment_status AS ENUM ('pending', 'processing', 'paid')");
+        if ($isPgsql) {
+            DB::statement("CREATE TYPE collaboration_status AS ENUM ('in_progress', 'completed', 'cancelled')");
+            DB::statement("CREATE TYPE collaboration_payment_status AS ENUM ('pending', 'processing', 'paid')");
+        }
 
-        Schema::create('collaborations', function (Blueprint $table) {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+        $uuidDefault = $isPgsql ? DB::raw('gen_random_uuid()') : null;
+
+        Schema::create('collaborations', function (Blueprint $table) use ($uuidDefault) {
+            $id = $table->uuid('id')->primary();
+            if ($uuidDefault) {
+                $id->default($uuidDefault);
+            }
             $table->uuid('application_id')->unique()->comment('Candidature acceptée qui a créé cette collaboration');
             $table->uuid('opportunity_id');
             $table->uuid('user_id')->comment('Influenceur');
@@ -34,6 +40,8 @@ return new class extends Migration
             $table->integer('rating_by_influencer')->nullable()->comment('Note de 1 à 5');
             $table->text('review_by_brand')->nullable();
             $table->text('review_by_influencer')->nullable();
+            $table->string('status')->default('in_progress');
+            $table->string('payment_status')->default('pending');
             $table->timestamps();
 
             // Foreign keys
@@ -50,15 +58,19 @@ return new class extends Migration
             $table->index('started_at');
             $table->index('completed_at');
             $table->index('created_at');
+            $table->index('status');
+            $table->index('payment_status');
         });
 
-        // Add enum columns with proper type and defaults
-        DB::statement("ALTER TABLE collaborations ADD COLUMN status collaboration_status NOT NULL DEFAULT 'in_progress'");
-        DB::statement("ALTER TABLE collaborations ADD COLUMN payment_status collaboration_payment_status NOT NULL DEFAULT 'pending'");
+        if ($isPgsql) {
+            DB::statement("ALTER TABLE collaborations ALTER COLUMN status DROP DEFAULT");
+            DB::statement("ALTER TABLE collaborations ALTER COLUMN status TYPE collaboration_status USING status::text::collaboration_status");
+            DB::statement("ALTER TABLE collaborations ALTER COLUMN status SET DEFAULT 'in_progress'");
 
-        // Add indexes on enum columns
-        DB::statement("CREATE INDEX collaborations_status_index ON collaborations(status)");
-        DB::statement("CREATE INDEX collaborations_payment_status_index ON collaborations(payment_status)");
+            DB::statement("ALTER TABLE collaborations ALTER COLUMN payment_status DROP DEFAULT");
+            DB::statement("ALTER TABLE collaborations ALTER COLUMN payment_status TYPE collaboration_payment_status USING payment_status::text::collaboration_payment_status");
+            DB::statement("ALTER TABLE collaborations ALTER COLUMN payment_status SET DEFAULT 'pending'");
+        }
     }
 
     /**
@@ -67,7 +79,9 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('collaborations');
-        DB::statement('DROP TYPE IF EXISTS collaboration_status');
-        DB::statement('DROP TYPE IF EXISTS collaboration_payment_status');
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            DB::statement('DROP TYPE IF EXISTS collaboration_status');
+            DB::statement('DROP TYPE IF EXISTS collaboration_payment_status');
+        }
     }
 };

@@ -5,7 +5,10 @@ namespace App\Filament\Resources\Collaborations\Tables;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Actions\Action;
+use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
 class CollaborationsTable
@@ -20,8 +23,11 @@ class CollaborationsTable
                     ->searchable(),
                 TextColumn::make('opportunity.title')
                     ->searchable(),
-                TextColumn::make('user_id'),
-                TextColumn::make('brand.id')
+                TextColumn::make('user.pseudonyme')
+                    ->label('Influenceur')
+                    ->searchable(),
+                TextColumn::make('brand.pseudonyme')
+                    ->label('Marque')
                     ->searchable(),
                 TextColumn::make('agreed_budget')
                     ->numeric()
@@ -52,14 +58,48 @@ class CollaborationsTable
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('status'),
-                TextColumn::make('payment_status'),
+                BadgeColumn::make('status')
+                    ->colors([
+                        'primary' => 'in_progress',
+                        'success' => 'completed',
+                        'danger' => 'cancelled',
+                    ]),
+                BadgeColumn::make('payment_status')
+                    ->colors([
+                        'warning' => 'pending',
+                        'primary' => 'processing',
+                        'success' => 'paid',
+                    ]),
             ])
             ->filters([
-                //
+                SelectFilter::make('status')
+                    ->options([
+                        'in_progress' => 'En cours',
+                        'completed' => 'Terminée',
+                        'cancelled' => 'Annulée',
+                    ]),
+                SelectFilter::make('payment_status')
+                    ->options([
+                        'pending' => 'Paiement en attente',
+                        'processing' => 'Paiement en cours',
+                        'paid' => 'Paiement effectué',
+                    ]),
             ])
             ->recordActions([
                 EditAction::make(),
+                Action::make('complete')
+                    ->label('Marquer terminée')
+                    ->icon('heroicon-m-check')
+                    ->color('success')
+                    ->visible(fn ($record) => $record->status !== 'completed')
+                    ->action(fn ($record) => $record->update(['status' => 'completed', 'completed_at' => now()])),
+                Action::make('cancel')
+                    ->label('Annuler')
+                    ->icon('heroicon-m-x-mark')
+                    ->color('danger')
+                    ->visible(fn ($record) => $record->status !== 'cancelled')
+                    ->requiresConfirmation()
+                    ->action(fn ($record) => $record->update(['status' => 'cancelled'])),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

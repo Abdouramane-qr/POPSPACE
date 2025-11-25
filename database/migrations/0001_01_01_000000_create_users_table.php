@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -11,8 +12,10 @@ return new class extends Migration
      */
     public function up(): void
     {
+        $isPgsql = DB::connection()->getDriverName() === 'pgsql';
+
         // Create enum types only for PostgreSQL
-        if (DB::connection()->getDriverName() === 'pgsql') {
+        if ($isPgsql) {
             DB::statement("CREATE TYPE user_status AS ENUM ('pending', 'active', 'suspended', 'rejected')");
             DB::statement("CREATE TYPE pays_afrique AS ENUM ('BF', 'CI', 'ML', 'SN', 'NE', 'TG', 'BJ')");
             DB::statement("CREATE TYPE profession_type AS ENUM ('eleve', 'entrepreneur', 'fonctionnaire')");
@@ -20,20 +23,26 @@ return new class extends Migration
             DB::statement("CREATE TYPE invitation_status AS ENUM ('unused', 'used', 'expired', 'revoked')");
         }
 
-        Schema::create('users', function (Blueprint $table) {
+        Schema::create('users', function (Blueprint $table) use ($isPgsql) {
             $table->uuid('id')->primary();
             $table->string('email')->unique();
+            $table->string('telephone')->unique()->nullable();
             $table->string('pseudonyme')->unique();
             $table->string('password');
             $table->string('status')->default('pending');
             $table->boolean('email_verified')->default(false);
+            $table->timestamp('email_verified_at')->nullable();
             $table->boolean('profile_completed')->default(false);
             $table->string('invitation_code')->nullable();
             $table->timestamp('last_login_at')->nullable();
+            $table->text('two_factor_secret')->nullable();
+            $table->text('two_factor_recovery_codes')->nullable();
+            $table->timestamp('two_factor_confirmed_at')->nullable();
             $table->rememberToken();
             $table->timestamps();
 
             $table->index('email');
+            $table->index('telephone');
             $table->index('pseudonyme');
             $table->index('status');
         });

@@ -5,6 +5,7 @@ namespace Database\Factories;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use App\Models\User;
 
 /**
  * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\User>
@@ -30,9 +31,13 @@ class UserFactory extends Factory
             'password' => static::$password ??= Hash::make('password'),
             'status' => 'active',
             'email_verified' => true,
+            'email_verified_at' => now(),
             'profile_completed' => true,
             'invitation_code' => 'TEST-' . Str::random(8),
             'remember_token' => Str::random(10),
+            'two_factor_secret' => null,
+            'two_factor_recovery_codes' => null,
+            'two_factor_confirmed_at' => null,
         ];
     }
 
@@ -43,6 +48,7 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'email_verified' => false,
+            'email_verified_at' => null,
         ]);
     }
 
@@ -66,5 +72,25 @@ class UserFactory extends Factory
             'two_factor_recovery_codes' => null,
             'two_factor_confirmed_at' => null,
         ]);
+    }
+
+    /**
+     * Create an admin profile (email login).
+     */
+    public function admin(): static
+    {
+        return $this->afterCreating(function (User $user) {
+            $user->roles()->create(['role' => 'admin']);
+        });
+    }
+
+    /**
+     * Create a POP PARRAIN profile (telephone login).
+     */
+    public function parrain(): static
+    {
+        return $this->afterCreating(function (User $user) {
+            $user->roles()->create(['role' => 'parrain']);
+        });
     }
 }

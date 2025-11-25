@@ -17,11 +17,17 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
+        // Enable Sanctum stateful API for SPA requests (cookie-based auth)
+        $middleware->statefulApi();
+
         $middleware->web(append: [
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);
+
+        // Security headers (non-breaking)
+        $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
 
         // API middleware aliases for PopSpace
         $middleware->alias([

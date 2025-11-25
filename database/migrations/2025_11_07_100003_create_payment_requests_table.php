@@ -2,8 +2,8 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -12,11 +12,19 @@ return new class extends Migration
      */
     public function up(): void
     {
-        // Create payment_request_status enum
-        DB::statement("CREATE TYPE payment_request_status AS ENUM ('pending', 'approved', 'rejected', 'paid')");
+        $isPgsql = DB::connection()->getDriverName() === 'pgsql';
 
-        Schema::create('payment_requests', function (Blueprint $table) {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+        if ($isPgsql) {
+            DB::statement("CREATE TYPE payment_request_status AS ENUM ('pending', 'approved', 'rejected', 'paid')");
+        }
+
+        $uuidDefault = $isPgsql ? DB::raw('gen_random_uuid()') : null;
+
+        Schema::create('payment_requests', function (Blueprint $table) use ($uuidDefault) {
+            $id = $table->uuid('id')->primary();
+            if ($uuidDefault) {
+                $id->default($uuidDefault);
+            }
             $table->uuid('user_id')->comment('Utilisateur demandant le retrait');
             $table->integer('amount_requested')->comment('Montant demandé en FCFA');
             $table->integer('amount_available')->comment('Solde disponible au moment de la demande (audit)');
@@ -25,6 +33,7 @@ return new class extends Migration
             $table->uuid('reviewed_by')->nullable()->comment('Admin qui a révisé');
             $table->timestamp('reviewed_at')->nullable();
             $table->uuid('payment_id')->nullable()->comment('Payment créé après validation');
+            $table->string('status')->default('pending');
             $table->timestamps();
 
             // Foreign keys
@@ -37,13 +46,14 @@ return new class extends Migration
             $table->index('reviewed_by');
             $table->index('payment_id');
             $table->index('created_at');
+            $table->index('status');
         });
 
-        // Add enum column with proper type and default
-        DB::statement("ALTER TABLE payment_requests ADD COLUMN status payment_request_status NOT NULL DEFAULT 'pending'");
-
-        // Add index on enum column
-        DB::statement("CREATE INDEX payment_requests_status_index ON payment_requests(status)");
+        if ($isPgsql) {
+            DB::statement("ALTER TABLE payment_requests ALTER COLUMN status DROP DEFAULT");
+            DB::statement("ALTER TABLE payment_requests ALTER COLUMN status TYPE payment_request_status USING status::text::payment_request_status");
+            DB::statement("ALTER TABLE payment_requests ALTER COLUMN status SET DEFAULT 'pending'");
+        }
     }
 
     /**
@@ -52,6 +62,8 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('payment_requests');
-        DB::statement('DROP TYPE IF EXISTS payment_request_status');
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            DB::statement('DROP TYPE IF EXISTS payment_request_status');
+        }
     }
 };

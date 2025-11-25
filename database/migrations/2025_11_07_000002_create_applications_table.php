@@ -2,8 +2,8 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -12,11 +12,19 @@ return new class extends Migration
      */
     public function up(): void
     {
-        // Create application_status enum
-        DB::statement("CREATE TYPE application_status AS ENUM ('pending', 'accepted', 'rejected', 'withdrawn')");
+        $isPgsql = DB::connection()->getDriverName() === 'pgsql';
 
-        Schema::create('applications', function (Blueprint $table) {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+        if ($isPgsql) {
+            DB::statement("CREATE TYPE application_status AS ENUM ('pending', 'accepted', 'rejected', 'withdrawn')");
+        }
+
+        $uuidDefault = $isPgsql ? DB::raw('gen_random_uuid()') : null;
+
+        Schema::create('applications', function (Blueprint $table) use ($uuidDefault) {
+            $id = $table->uuid('id')->primary();
+            if ($uuidDefault) {
+                $id->default($uuidDefault);
+            }
             $table->uuid('opportunity_id');
             $table->uuid('user_id')->comment('Influenceur qui candidate');
             $table->text('pitch')->nullable()->comment('Message de motivation de l\'influenceur');
@@ -25,6 +33,7 @@ return new class extends Migration
             $table->text('admin_notes')->nullable()->comment('Notes de l\'admin lors de la révision');
             $table->uuid('reviewed_by')->nullable()->comment('Admin qui a révisé la candidature');
             $table->timestamp('reviewed_at')->nullable();
+            $table->string('status')->default('pending');
             $table->timestamps();
 
             // Foreign keys
@@ -37,16 +46,17 @@ return new class extends Migration
             $table->index('user_id');
             $table->index('reviewed_by');
             $table->index('created_at');
+            $table->index('status');
 
             // Unique constraint: un user ne peut candidater qu'une fois par opportunité
             $table->unique(['opportunity_id', 'user_id']);
         });
 
-        // Add enum column with proper type and default
-        DB::statement("ALTER TABLE applications ADD COLUMN status application_status NOT NULL DEFAULT 'pending'");
-
-        // Add index on enum column
-        DB::statement("CREATE INDEX applications_status_index ON applications(status)");
+        if ($isPgsql) {
+            DB::statement("ALTER TABLE applications ALTER COLUMN status DROP DEFAULT");
+            DB::statement("ALTER TABLE applications ALTER COLUMN status TYPE application_status USING status::text::application_status");
+            DB::statement("ALTER TABLE applications ALTER COLUMN status SET DEFAULT 'pending'");
+        }
     }
 
     /**
@@ -55,6 +65,8 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('applications');
-        DB::statement('DROP TYPE IF EXISTS application_status');
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            DB::statement('DROP TYPE IF EXISTS application_status');
+        }
     }
 };

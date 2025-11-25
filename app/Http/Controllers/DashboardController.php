@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Opportunity;
 use App\Models\Collaboration;
 use Illuminate\Http\Request;
+use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -13,9 +14,22 @@ class DashboardController extends Controller
     /**
      * Display the influencer dashboard.
      */
-    public function index(Request $request): Response
+    public function index(Request $request): Response|RedirectResponse
     {
         $user = $request->user();
+
+        if ($user->isParrain() || $user->isAdmin()) {
+            return redirect($user->dashboardRoute());
+        }
+
+        // Empêcher l'accès au dashboard tant que le compte n'est pas activé
+        if ($user->status !== 'active') {
+            return Inertia::render('pending-validation', [
+                'status' => $user->status,
+                'email' => $user->email,
+                'telephone' => $user->telephone,
+            ]);
+        }
 
         // Get user balance (create if doesn't exist)
         $balance = $user->balance()->firstOrCreate([
@@ -89,6 +103,15 @@ class DashboardController extends Controller
                 ->where('status', 'completed')
                 ->count(),
             'total_applications' => $user->applications()->count(),
+            'total_campaigns' => Opportunity::where('created_by', $user->id)->count(),
+            'draft_campaigns' => Opportunity::where('created_by', $user->id)->where('status', 'draft')->count(),
+            'active_campaigns' => Opportunity::where('created_by', $user->id)->where('status', 'active')->count(),
+            'pending_campaigns' => Opportunity::where('created_by', $user->id)
+                ->whereIn('approval_status', ['pending_parrain', 'pending_admin'])
+                ->count(),
+            'approved_campaigns' => Opportunity::where('created_by', $user->id)
+                ->where('approval_status', 'approved')
+                ->count(),
         ];
 
         // Utiliser le dashboard simplifié qui fonctionne

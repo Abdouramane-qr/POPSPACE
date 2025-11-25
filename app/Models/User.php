@@ -2,20 +2,22 @@
 
 namespace App\Models;
 
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Fortify\TwoFactorAuthenticatable;
 use Laravel\Sanctum\HasApiTokens;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 
-class User extends Authenticatable implements FilamentUser
+class User extends Authenticatable implements FilamentUser, MustVerifyEmail
 {
-    use HasFactory, Notifiable, HasApiTokens, HasUuids;
+    use HasFactory, Notifiable, HasApiTokens, HasUuids, TwoFactorAuthenticatable;
 
     /**
      * Indicates if the IDs are auto-incrementing.
@@ -43,9 +45,13 @@ class User extends Authenticatable implements FilamentUser
         'password',
         'status',
         'email_verified',
+        'email_verified_at',
         'profile_completed',
         'invitation_code',
         'last_login_at',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
+        'two_factor_confirmed_at',
     ];
 
     /**
@@ -56,6 +62,8 @@ class User extends Authenticatable implements FilamentUser
     protected $hidden = [
         'password',
         'remember_token',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
     ];
 
     /**
@@ -69,8 +77,32 @@ class User extends Authenticatable implements FilamentUser
             'email_verified' => 'boolean',
             'profile_completed' => 'boolean',
             'last_login_at' => 'datetime',
+            'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
+    }
+
+    public function hasEnabledTwoFactorAuthentication(): bool
+    {
+        return !empty($this->two_factor_secret) && !is_null($this->two_factor_confirmed_at);
+    }
+
+    public function hasVerifiedEmail(): bool
+    {
+        return !is_null($this->email_verified_at);
+    }
+
+    public function markEmailAsVerified(): bool
+    {
+        return $this->forceFill([
+            'email_verified_at' => $this->freshTimestamp(),
+            'email_verified' => true,
+        ])->save();
+    }
+
+    public function getEmailForVerification(): string
+    {
+        return $this->email;
     }
 
     /**
@@ -119,6 +151,14 @@ class User extends Authenticatable implements FilamentUser
     public function isAdmin(): bool
     {
         return $this->hasRole('admin');
+    }
+
+    /**
+     * Check if user is super admin (RBC).
+     */
+    public function isSuperAdmin(): bool
+    {
+        return $this->hasRole('super_admin');
     }
 
     /**
@@ -231,6 +271,22 @@ class User extends Authenticatable implements FilamentUser
     public function isParrain(): bool
     {
         return $this->hasRole('parrain');
+    }
+
+    /**
+     * Get the dashboard route that matches the user's role.
+     */
+    public function dashboardRoute(): string
+    {
+        if ($this->isAdmin()) {
+            return route('filament.admin.pages.dashboard', absolute: false);
+        }
+
+        if ($this->isParrain()) {
+            return route('parrain.dashboard', absolute: false);
+        }
+
+        return route('dashboard', absolute: false);
     }
 
     /**

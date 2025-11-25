@@ -12,6 +12,8 @@ use App\Events\FilleulRegistered;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 
@@ -28,27 +30,135 @@ class AuthController extends Controller
 
     public function login(Request $request)
     {
-        $request->validate([
-            'telephone' => ['required', 'string'],
-            'password' => ['required'],
+        // Map alternate field names that might come from mobile/app clients
+        $inputTelephone = $request->input('telephone')
+            ?? $request->input('phone')
+            ?? $request->input('mobile')
+            ?? $request->input('phone_number')
+            ?? $request->input('login'); // some clients send "login" for phone/email
+        $inputEmail = $request->input('email')
+            ?? $request->input('identifier')
+            ?? (filter_var($request->input('login'), FILTER_VALIDATE_EMAIL) ? $request->input('login') : null);
+
+        $request->merge([
+            'telephone' => $inputTelephone,
+            'email' => $inputEmail,
         ]);
 
-        // Tenter la connexion avec le téléphone
-        $credentials = [
-            'telephone' => $request->telephone,
-            'password' => $request->password,
-        ];
+        // Fallback: if telephone still empty but country code + local number are provided, build it.
+        if (!$request->filled('telephone')) {
+            $countryCode = $request->input('countryCode')
+                ?? $request->input('country_code')
+                ?? $request->input('dial_code');
+            $localNumber = $request->input('localNumber')
+                ?? $request->input('local_number')
+                ?? $request->input('phone_local');
 
-        if (Auth::attempt($credentials, $request->boolean('remember'))) {
+            if ($countryCode && $localNumber) {
+                $digits = preg_replace('/\D+/', '', (string) $localNumber);
+                $dial = preg_replace('/\D+/', '', (string) $countryCode);
+
+                if ($digits && $dial) {
+                    $request->merge([
+                        'telephone' => '+' . $dial . $digits,
+                    ]);
+                }
+            }
+        }
+
+        $validated = $request->validate([
+            'email' => ['nullable', 'email'],
+            'telephone' => ['nullable', 'string', 'regex:/^\\+?[0-9\\s]{7,20}$/'],
+            'password' => ['required'],
+        ], [
+            'telephone.required' => 'Le numéro de téléphone est requis pour la connexion.',
+            'telephone.regex' => 'Format de téléphone invalide.',
+        ]);
+        $validated = array_merge(['email' => null, 'telephone' => null], $validated);
+
+        if (!$validated['email'] && !$validated['telephone']) {
+            return back()->withErrors(['telephone' => 'Utilisez votre téléphone (ou email si vous êtes admin).']);
+        }
+
+        $normalizedTelephone = $validated['telephone']
+            ? preg_replace('/\s+/', '', $validated['telephone'])
+            : null;
+        $digitsTelephone = $validated['telephone']
+            ? preg_replace('/\D+/', '', $validated['telephone'])
+            : null;
+        $identifier = $digitsTelephone
+            ?? ($normalizedTelephone ?? null)
+            ?? ($validated['email'] ? strtolower($validated['email']) : null);
+        $throttleKey = md5('login'.implode('|', [$identifier, $request->ip()]));
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            return response()->json(['message' => 'Trop de tentatives, réessayez plus tard.'], 429);
+        }
+
+        RateLimiter::hit($throttleKey);
+
+        $remember = $request->boolean('remember');
+        $attempted = false;
+        $user = null;
+
+        // Admin ou parrain: connexion par email
+        if ($validated['email']) {
+            $user = User::where('email', $validated['email'])->first();
+
+            if ($user && ($user->isAdmin() || $user->isParrain())) {
+                $attempted = Auth::attempt([
+                    'email' => $validated['email'],
+                    'password' => $validated['password'],
+                ], $remember);
+            }
+        }
+
+        // Autres profils: connexion par téléphone
+        if (!$attempted && $validated['telephone']) {
+            $user = User::where('telephone', $validated['telephone'])
+                ->orWhere('telephone', $normalizedTelephone)
+                ->orWhere('telephone', $digitsTelephone)
+                ->first();
+
+            $phoneCandidates = array_values(array_unique(array_filter([
+                $validated['telephone'],
+                $normalizedTelephone,
+                $digitsTelephone,
+                $digitsTelephone ? '+' . $digitsTelephone : null,
+            ])));
+
+            foreach ($phoneCandidates as $phone) {
+                if ($attempted) {
+                    break;
+                }
+
+                $attempted = Auth::attempt([
+                    'telephone' => $phone,
+                    'password' => $validated['password'],
+                ], $remember);
+            }
+
+            if (!$attempted && $user && Hash::check($validated['password'], $user->password)) {
+                Auth::login($user, $remember);
+                $attempted = true;
+            }
+        }
+
+        if ($user && $user->hasEnabledTwoFactorAuthentication() && Hash::check($validated['password'], $user->password)) {
+            Auth::logout();
+            $request->session()->put('login.id', $user->id);
+
+            return redirect()->route('two-factor.login');
+        }
+
+        if ($attempted) {
             $request->session()->regenerate();
             $user = Auth::user();
 
-            if ($user->isAdmin()) return redirect()->intended('/admin');
-            if ($user->isParrain()) return redirect()->intended(route('parrain.dashboard'));
-            return redirect()->intended(route('dashboard'));
+            return redirect()->intended($user->dashboardRoute());
         }
 
-        return back()->withErrors(['telephone' => 'Numéro de téléphone ou mot de passe incorrect.'])->onlyInput('telephone');
+        return back()->withErrors(['telephone' => 'Identifiants invalides ou type de connexion incorrect.'])->onlyInput('telephone');
     }
 
     public function showRegister()
@@ -65,8 +175,8 @@ class AuthController extends Controller
             // Étape 2: Données personnelles
             'nom' => ['required', 'string', 'max:100'],
             'prenoms' => ['required', 'string', 'max:100'],
-            'email' => ['required', 'email', 'unique:users'],
-            'telephone' => ['required', 'string', 'max:20'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
+            'telephone' => ['required', 'string', 'max:20', 'regex:/^\\+?[0-9\\s]{7,20}$/', Rule::unique('users', 'telephone')],
             'pays' => ['required', 'string', 'in:BF,CI,ML,SN,NE,TG,BJ'],
             'ville' => ['required', 'string', 'max:100'],
             'quartier' => ['nullable', 'string', 'max:100'],
@@ -198,15 +308,12 @@ class AuthController extends Controller
         $user->load('roles');
 
         // Role-based redirect after registration
-        if ($user->isAdmin()) {
-            return redirect('/admin')->with('success', 'Inscription réussie ! Bienvenue sur POPSPACE.');
+        $successMessage = 'Inscription réussie ! Bienvenue sur POPSPACE.';
+        if (!$user->isAdmin()) {
+            $successMessage .= ' Votre compte est en attente de validation par notre équipe.';
         }
 
-        if ($user->isParrain()) {
-            return redirect()->route('parrain.dashboard')->with('success', 'Inscription réussie ! Bienvenue sur POPSPACE. Votre compte est en attente de validation par notre équipe.');
-        }
-
-        return redirect()->route('dashboard')->with('success', 'Inscription réussie ! Bienvenue sur POPSPACE. Votre compte est en attente de validation par notre équipe.');
+        return redirect($user->dashboardRoute())->with('success', $successMessage);
     }
 
     public function verifyInvitationCode(Request $request)

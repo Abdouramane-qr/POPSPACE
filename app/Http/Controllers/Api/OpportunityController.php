@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Opportunity;
 use App\Models\Application;
 use App\Models\Notification;
+use App\Models\ActivityLog;
 use App\Services\OpportunityEligibilityService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -22,12 +23,37 @@ class OpportunityController extends Controller
     }
 
     /**
+     * Build validator for opportunity creation/update payload.
+     */
+    protected function opportunityValidator(Request $request)
+    {
+        return Validator::make($request->all(), [
+            'title' => 'required|string|max:255',
+            'description' => 'required|string|max:5000',
+            'campaign_type' => 'required|string|in:story,post,video,event',
+            'sector' => 'required|string|max:100',
+            'budget_min' => 'required|integer|min:0',
+            'budget_max' => 'required|integer|min:0|gte:budget_min',
+            'currency' => 'nullable|string|max:10',
+            'deadline' => 'required|date|after:tomorrow',
+            'spots_total' => 'required|integer|min:1|max:50',
+            'requirements' => 'nullable|array',
+            'deliverables' => 'nullable|array',
+            'target_audience' => 'nullable|array',
+        ]);
+    }
+
+    /**
      * Get paginated list of opportunities with filters
      */
     public function index(Request $request): JsonResponse
     {
         try {
-            $query = Opportunity::with(['brand.profile']);
+            $query = Opportunity::with(['brand.profile'])
+                ->approved()
+                ->where('status', 'active')
+                ->where('deadline', '>', now())
+                ->whereColumn('spots_filled', '<', 'spots_total');
 
             // Filter by sector
             if ($request->has('sector')) {
@@ -60,11 +86,6 @@ class OpportunityController extends Controller
             if ($request->has('deadline')) {
                 $query->where('deadline', '<=', $request->deadline);
             }
-
-            // Only show active and available opportunities
-            $query->where('status', 'active')
-                ->where('deadline', '>', now())
-                ->whereColumn('spots_filled', '<', 'spots_total');
 
             // Filter only eligible opportunities for the current user
             if ($request->boolean('only_eligible') && Auth::check()) {
@@ -114,7 +135,15 @@ class OpportunityController extends Controller
     {
         try {
             $opportunity = Opportunity::with(['brand.profile', 'applications'])->findOrFail($id);
+
+            // Autoriser la vue si approuvée ou propriétaire (créateur/brand) ou admin.
             $user = Auth::user();
+            $isOwner = $user && in_array($user->id, [$opportunity->brand_id, $opportunity->created_by]);
+            $isAdmin = $user && $user->isAdmin();
+
+            if ($opportunity->approval_status !== 'approved' && ! $isOwner && ! $isAdmin) {
+                return response()->json(['message' => 'Opportunité non accessible'], 404);
+            }
 
             $response = [
                 'opportunity' => $opportunity,
@@ -235,5 +264,165 @@ class OpportunityController extends Controller
                 'error' => $e->getMessage()
             ], 500);
         }
+    }
+
+    /**
+     * Create a new opportunity (influenceur / marque)
+     */
+    public function store(Request $request): JsonResponse
+    {
+        $validator = $this->opportunityValidator($request);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => 'Validation échouée',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $user = $request->user();
+
+        // workflow : si l'utilisateur a un parrain => pending_parrain, sinon pending_admin
+        $approvalStatus = $user->hasParrain() ? 'pending_parrain' : 'pending_admin';
+
+        $opportunity = Opportunity::create([
+            'brand_id' => $user->id,
+            'created_by' => $user->id,
+            'title' => $request->title,
+            'description' => $request->description,
+            'campaign_type' => $request->campaign_type,
+            'sector' => $request->sector,
+            'budget_min' => $request->budget_min,
+            'budget_max' => $request->budget_max,
+            'currency' => $request->input('currency', 'FCFA'),
+            'deadline' => $request->deadline,
+            'spots_total' => $request->spots_total,
+            'requirements' => $request->requirements,
+            'deliverables' => $request->deliverables,
+            'target_audience' => $request->target_audience,
+            'status' => 'draft',
+            'approval_status' => $approvalStatus,
+        ]);
+
+        // journal minimal
+        ActivityLog::create([
+            'user_id' => $user->id,
+            'action' => 'campaign_created',
+            'subject_type' => Opportunity::class,
+            'subject_id' => $opportunity->id,
+            'properties' => ['approval_status' => $approvalStatus],
+        ]);
+
+        return response()->json([
+            'message' => 'Campagne créée et en attente de validation',
+            'opportunity' => $opportunity,
+        ], 201);
+    }
+
+    /**
+     * Update a draft opportunity created by the current user.
+     */
+    public function update(Request $request, string $id): JsonResponse
+    {
+        $opportunity = Opportunity::findOrFail($id);
+        $user = $request->user();
+
+        if ($opportunity->created_by !== $user->id) {
+            return response()->json(['message' => 'Non autorisé'], 403);
+        }
+
+        // Only allow edits while draft/pending (not yet approuvée/active)
+        if ($opportunity->status !== 'draft' || $opportunity->approval_status === 'approved') {
+            return response()->json([
+                'message' => 'La campagne ne peut plus être modifiée une fois publiée.',
+            ], 403);
+        }
+
+        $validator = $this->opportunityValidator($request);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => 'Validation échouée',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $approvalStatus = $user->hasParrain() ? 'pending_parrain' : 'pending_admin';
+
+        $opportunity->update([
+            'title' => $request->title,
+            'description' => $request->description,
+            'campaign_type' => $request->campaign_type,
+            'sector' => $request->sector,
+            'budget_min' => $request->budget_min,
+            'budget_max' => $request->budget_max,
+            'currency' => $request->input('currency', 'FCFA'),
+            'deadline' => $request->deadline,
+            'spots_total' => $request->spots_total,
+            'requirements' => $request->requirements,
+            'deliverables' => $request->deliverables,
+            'target_audience' => $request->target_audience,
+            'status' => 'draft',
+            'approval_status' => $approvalStatus,
+        ]);
+
+        ActivityLog::create([
+            'user_id' => $user->id,
+            'action' => 'campaign_updated',
+            'subject_type' => Opportunity::class,
+            'subject_id' => $opportunity->id,
+            'properties' => ['approval_status' => $approvalStatus],
+        ]);
+
+        return response()->json([
+            'message' => 'Campagne mise à jour',
+            'opportunity' => $opportunity,
+        ]);
+    }
+
+    /**
+     * Delete a draft opportunity created by the current user.
+     */
+    public function destroy(Request $request, string $id): JsonResponse
+    {
+        $opportunity = Opportunity::findOrFail($id);
+        $user = $request->user();
+
+        if ($opportunity->created_by !== $user->id) {
+            return response()->json(['message' => 'Non autorisé'], 403);
+        }
+
+        if ($opportunity->status !== 'draft') {
+            return response()->json([
+                'message' => 'Impossible de supprimer une campagne déjà publiée.',
+            ], 403);
+        }
+
+        $opportunity->delete();
+
+        ActivityLog::create([
+            'user_id' => $user->id,
+            'action' => 'campaign_deleted',
+            'subject_type' => Opportunity::class,
+            'subject_id' => $id,
+        ]);
+
+        return response()->json([
+            'message' => 'Campagne supprimée',
+        ]);
+    }
+
+    /**
+     * List campaigns created by current user.
+     */
+    public function myOpportunities(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $opportunities = Opportunity::where('created_by', $user->id)
+            ->latest()
+            ->paginate($request->get('per_page', 15));
+
+        return response()->json($opportunities);
     }
 }

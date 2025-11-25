@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
+use App\Models\Opportunity;
 use App\Services\ParrainageService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -83,7 +85,7 @@ class ParrainController extends Controller
             });
         }
 
-        $commissions = $query->latest('created_at')->paginate(20);
+        $commissions = $query->latest('commissions.created_at')->paginate(20);
 
         return response()->json($commissions);
     }
@@ -126,6 +128,91 @@ class ParrainController extends Controller
             ->get();
 
         return response()->json($codes);
+    }
+
+    /**
+     * Liste les campagnes créées par les filleuls en attente de revue par le parrain.
+     */
+    public function pendingOpportunities(): JsonResponse
+    {
+        $filleulIds = auth()->user()->filleuls()->pluck('filleul_id');
+
+        $opportunities = Opportunity::whereIn('created_by', $filleulIds)
+            ->where('approval_status', 'pending_parrain')
+            ->latest()
+            ->get();
+
+        return response()->json($opportunities);
+    }
+
+    /**
+     * Approuve une campagne de filleul -> passe en attente admin.
+     */
+    public function approveOpportunity(Request $request, string $id): JsonResponse
+    {
+        $parrain = auth()->user();
+        $filleulIds = $parrain->filleuls()->pluck('filleul_id');
+
+        $opportunity = Opportunity::where('approval_status', 'pending_parrain')
+            ->whereIn('created_by', $filleulIds)
+            ->findOrFail($id);
+
+        $opportunity->update([
+            'approval_status' => 'pending_admin',
+            'approved_by_parrain' => $parrain->id,
+            'review_notes' => $request->input('review_notes'),
+        ]);
+
+        ActivityLog::create([
+            'user_id' => $parrain->id,
+            'action' => 'campaign_approved_parrain',
+            'subject_type' => Opportunity::class,
+            'subject_id' => $opportunity->id,
+            'properties' => [
+                'review_notes' => $request->input('review_notes'),
+            ],
+        ]);
+
+        return response()->json([
+            'message' => 'Campagne approuvée et envoyée à l\'admin',
+            'opportunity' => $opportunity,
+        ]);
+    }
+
+    /**
+     * Rejette une campagne de filleul.
+     */
+    public function rejectOpportunity(Request $request, string $id): JsonResponse
+    {
+        $request->validate([
+            'review_notes' => 'required|string|max:2000',
+        ]);
+
+        $parrain = auth()->user();
+        $filleulIds = $parrain->filleuls()->pluck('filleul_id');
+
+        $opportunity = Opportunity::where('approval_status', 'pending_parrain')
+            ->whereIn('created_by', $filleulIds)
+            ->findOrFail($id);
+
+        $opportunity->update([
+            'approval_status' => 'rejected',
+            'approved_by_parrain' => $parrain->id,
+            'review_notes' => $request->review_notes,
+        ]);
+
+        ActivityLog::create([
+            'user_id' => $parrain->id,
+            'action' => 'campaign_rejected_parrain',
+            'subject_type' => Opportunity::class,
+            'subject_id' => $opportunity->id,
+            'properties' => ['review_notes' => $request->review_notes],
+        ]);
+
+        return response()->json([
+            'message' => 'Campagne rejetée',
+            'opportunity' => $opportunity,
+        ]);
     }
 
     /**

@@ -103,6 +103,9 @@ class RegistrationTest extends TestCase
         echo "   Status: " . $response->status() . "\n";
 
         if ($response->status() === 302) {
+            $response->assertRedirect(route('dashboard'));
+            $response->assertSessionHas('success');
+
             echo "✅ Redirection effectuée (inscription réussie)\n";
             echo "   Redirection vers: " . $response->headers->get('Location') . "\n";
 

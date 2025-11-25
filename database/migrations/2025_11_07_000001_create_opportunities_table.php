@@ -2,8 +2,8 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -12,14 +12,21 @@ return new class extends Migration
      */
     public function up(): void
     {
-        // Create campaign_type enum
-        DB::statement("CREATE TYPE campaign_type AS ENUM ('story', 'post', 'video', 'event')");
+        $isPgsql = DB::connection()->getDriverName() === 'pgsql';
 
-        // Create opportunity_status enum
-        DB::statement("CREATE TYPE opportunity_status AS ENUM ('draft', 'active', 'paused', 'completed', 'cancelled')");
+        // Create enums only for PostgreSQL
+        if ($isPgsql) {
+            DB::statement("CREATE TYPE campaign_type AS ENUM ('story', 'post', 'video', 'event')");
+            DB::statement("CREATE TYPE opportunity_status AS ENUM ('draft', 'active', 'paused', 'completed', 'cancelled')");
+        }
 
-        Schema::create('opportunities', function (Blueprint $table) {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+        $uuidDefault = $isPgsql ? DB::raw('gen_random_uuid()') : null;
+
+        Schema::create('opportunities', function (Blueprint $table) use ($isPgsql, $uuidDefault) {
+            $id = $table->uuid('id')->primary();
+            if ($uuidDefault) {
+                $id->default($uuidDefault);
+            }
             $table->uuid('brand_id');
             $table->string('title');
             $table->text('description');
@@ -37,6 +44,8 @@ return new class extends Migration
             $table->timestamp('published_at')->nullable();
             $table->timestamp('expires_at')->nullable();
             $table->timestamps();
+            $table->string('campaign_type')->default('story');
+            $table->string('status')->default('active');
 
             // Foreign keys
             $table->foreign('brand_id')->references('id')->on('users')->onDelete('cascade');
@@ -47,15 +56,20 @@ return new class extends Migration
             $table->index('deadline');
             $table->index('is_featured');
             $table->index('created_at');
+            $table->index('campaign_type');
+            $table->index('status');
         });
 
-        // Add enum columns with proper type and defaults
-        DB::statement("ALTER TABLE opportunities ADD COLUMN campaign_type campaign_type NOT NULL");
-        DB::statement("ALTER TABLE opportunities ADD COLUMN status opportunity_status NOT NULL DEFAULT 'active'");
+        if ($isPgsql) {
+            // Convert string columns to enums and restore defaults for Postgres
+            DB::statement("ALTER TABLE opportunities ALTER COLUMN campaign_type DROP DEFAULT");
+            DB::statement("ALTER TABLE opportunities ALTER COLUMN campaign_type TYPE campaign_type USING campaign_type::text::campaign_type");
+            DB::statement("ALTER TABLE opportunities ALTER COLUMN campaign_type SET DEFAULT 'story'");
 
-        // Add indexes on enum columns
-        DB::statement("CREATE INDEX opportunities_campaign_type_index ON opportunities(campaign_type)");
-        DB::statement("CREATE INDEX opportunities_status_index ON opportunities(status)");
+            DB::statement("ALTER TABLE opportunities ALTER COLUMN status DROP DEFAULT");
+            DB::statement("ALTER TABLE opportunities ALTER COLUMN status TYPE opportunity_status USING status::text::opportunity_status");
+            DB::statement("ALTER TABLE opportunities ALTER COLUMN status SET DEFAULT 'active'");
+        }
     }
 
     /**
@@ -64,7 +78,9 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('opportunities');
-        DB::statement('DROP TYPE IF EXISTS campaign_type');
-        DB::statement('DROP TYPE IF EXISTS opportunity_status');
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            DB::statement('DROP TYPE IF EXISTS campaign_type');
+            DB::statement('DROP TYPE IF EXISTS opportunity_status');
+        }
     }
 };

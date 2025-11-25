@@ -16,7 +16,16 @@ class DashboardController extends Controller
     public function index(Request $request)
     {
         $user = $request->user();
-        $stats = $this->parrainageService->getParrainDashboard($user->id);
+        $rawStats = $this->parrainageService->getParrainDashboard($user->id);
+
+        $stats = [
+            'total_filleuls' => $rawStats['total_filleuls'] ?? 0,
+            'active_filleuls' => $rawStats['filleuls_actifs'] ?? 0,
+            'total_commissions_earned' => $rawStats['commissions']['total'] ?? 0,
+            'pending_commissions' => $rawStats['commissions']['pending'] ?? 0,
+            'paid_commissions' => $rawStats['commissions']['paid'] ?? 0,
+            'this_month_commissions' => $rawStats['this_month']['commissions'] ?? 0,
+        ];
 
         // Get master code
         $masterCode = $user->codesParrain()
@@ -37,13 +46,14 @@ class DashboardController extends Controller
                     'total_earned' => $parrainage->filleul->balance->total_earned ?? 0,
                     'commission_generated' => $parrainage->commissions()->sum('commission_amount'),
                     'parrainee_at' => $parrainage->parrainee_at,
+                    'status' => $parrainage->filleul->status,
                 ];
             });
 
         // Get recent commissions (top 5)
         $recentCommissions = $user->commissionsRecues()
             ->with(['parrainage.filleul'])
-            ->latest()
+            ->latest('commissions.created_at')
             ->take(5)
             ->get()
             ->map(function ($commission) {
@@ -59,9 +69,9 @@ class DashboardController extends Controller
 
         // Get revenue chart data (last 30 days)
         $revenueChartData = $user->commissionsRecues()
-            ->where('created_at', '>=', now()->subDays(30))
-            ->selectRaw('DATE(created_at) as date, SUM(commission_amount) as total')
-            ->groupBy('date')
+            ->where('commissions.created_at', '>=', now()->subDays(30))
+            ->selectRaw('DATE(commissions.created_at) as date, SUM(commissions.commission_amount) as total')
+            ->groupBy('parrainages.parrain_id', 'date')
             ->orderBy('date')
             ->get()
             ->map(function ($item) {
@@ -72,8 +82,10 @@ class DashboardController extends Controller
             });
 
         return Inertia::render('parrain/dashboard-simple', [
+            'user_status' => $user->status,
             'stats' => $stats,
             'masterCode' => $masterCode,
+            'filleuls' => $filleuls,
         ]);
     }
 
@@ -95,7 +107,7 @@ class DashboardController extends Controller
         $user = $request->user();
         $commissions = $user->commissionsRecues()
             ->with(['parrainage.filleul'])
-            ->latest()
+            ->latest('commissions.created_at')
             ->paginate(20);
 
         return Inertia::render('parrain/commissions', [

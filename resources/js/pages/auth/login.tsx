@@ -1,5 +1,5 @@
 import { Head, useForm } from '@inertiajs/react';
-import { FormEventHandler } from 'react';
+import { FormEventHandler, useState } from 'react';
 import InputError from '@/components/input-error';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
@@ -15,15 +15,57 @@ interface LoginProps {
 }
 
 export default function Login({ status, canResetPassword = true }: LoginProps) {
-    const { data, setData, post, processing, errors, reset } = useForm({
+    const countryCodes = [
+        { code: '226', label: '🇧🇫 +226' },
+        { code: '225', label: '🇨🇮 +225' },
+        { code: '223', label: '🇲🇱 +223' },
+        { code: '221', label: '🇸🇳 +221' },
+        { code: '227', label: '🇳🇪 +227' },
+        { code: '228', label: '🇹🇬 +228' },
+        { code: '229', label: '🇧🇯 +229' },
+    ];
+
+    const { data, setData, post, processing, errors, reset, setError, clearErrors } = useForm({
         telephone: '',
+        countryCode: countryCodes[0].code,
+        localNumber: '',
+        email: '',
         password: '',
         remember: false,
     });
+    const [mode, setMode] = useState<'telephone' | 'email'>('telephone');
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
+        clearErrors();
+
+        let payload;
+
+        if (mode === 'telephone') {
+            const digits = data.localNumber.replace(/\D+/g, '');
+            if (!digits || digits.length < 6 || digits.length > 12) {
+                setError('telephone', 'Indiquez votre numéro sans l’indicatif (6 à 12 chiffres).');
+                return;
+            }
+            const fullPhone = `+${data.countryCode}${digits}`;
+            payload = {
+                ...data,
+                telephone: fullPhone,
+                email: '',
+            };
+        } else {
+            if (!data.email || !/.+@.+\..+/.test(data.email)) {
+                setError('email', 'Email admin requis (format valide).');
+                return;
+            }
+            payload = {
+                ...data,
+                telephone: '',
+            };
+        }
+
         post(route('login'), {
+            data: payload,
             onFinish: () => reset('password'),
         });
     };
@@ -60,25 +102,80 @@ export default function Login({ status, canResetPassword = true }: LoginProps) {
                             </div>
                         )}
 
+                        <div className="mb-4 flex items-center justify-between text-sm font-medium text-gray-600">
+                            <span>Mode de connexion :</span>
+                            <div className="flex gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setMode('telephone')}
+                                    className={`rounded-lg px-3 py-1 ${mode === 'telephone' ? 'bg-[#217EFD] text-white' : 'bg-gray-100 text-gray-700'}`}
+                                >
+                                    Téléphone
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setMode('email')}
+                                    className={`rounded-lg px-3 py-1 ${mode === 'email' ? 'bg-[#217EFD] text-white' : 'bg-gray-100 text-gray-700'}`}
+                                >
+                                    Email admin
+                                </button>
+                            </div>
+                        </div>
+
                         <form onSubmit={submit} className="flex flex-col gap-6">
                             {/* Téléphone */}
-                            <div className="grid gap-2">
-                                <Label htmlFor="telephone" className="font-semibold text-base">
-                                    Numéro de téléphone
-                                </Label>
-                                <Input
-                                    id="telephone"
-                                    type="tel"
-                                    required
-                                    autoFocus
-                                    value={data.telephone}
-                                    onChange={(e) => setData('telephone', e.target.value)}
-                                    placeholder="+226 XX XX XX XX"
-                                    autoComplete="tel"
-                                    className="h-14 rounded-2xl border-2 border-gray-200 text-base transition-all focus:border-[#217EFD] focus:shadow-[0_0_0_4px_rgba(33,126,253,0.1)]"
-                                />
-                                <InputError message={errors.telephone} />
-                            </div>
+                            {mode === 'telephone' && (
+                                <div className="grid gap-2">
+                                    <Label className="font-semibold text-base">Numéro de téléphone</Label>
+                                    <div className="flex gap-3">
+                                        <select
+                                            value={data.countryCode}
+                                            onChange={(e) => setData('countryCode', e.target.value)}
+                                            className="h-14 rounded-2xl border-2 border-gray-200 bg-white px-3 text-base font-semibold focus:border-[#217EFD] focus:shadow-[0_0_0_4px_rgba(33,126,253,0.1)]"
+                                        >
+                                            {countryCodes.map((c) => (
+                                                <option key={c.code} value={c.code}>
+                                                    {c.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <Input
+                                            id="telephone"
+                                            type="tel"
+                                            required
+                                            autoFocus
+                                            value={data.localNumber}
+                                            onChange={(e) => setData('localNumber', e.target.value)}
+                                            placeholder="XX XX XX XX"
+                                            autoComplete="tel"
+                                            className="h-14 flex-1 rounded-2xl border-2 border-gray-200 text-base transition-all focus:border-[#217EFD] focus:shadow-[0_0_0_4px_rgba(33,126,253,0.1)]"
+                                        />
+                                    </div>
+                                    <p className="text-xs text-gray-500">Choisissez l’indicatif puis saisissez le numéro local.</p>
+                                    <InputError message={errors.telephone} />
+                                </div>
+                            )}
+
+                            {/* Email admin */}
+                            {mode === 'email' && (
+                                <div className="grid gap-2">
+                                    <Label htmlFor="email" className="font-semibold text-base">
+                                        Email (admin uniquement)
+                                    </Label>
+                                    <Input
+                                        id="email"
+                                        type="email"
+                                        required
+                                        autoFocus
+                                        value={data.email}
+                                        onChange={(e) => setData('email', e.target.value)}
+                                        placeholder="admin@popspace.com"
+                                        autoComplete="email"
+                                        className="h-14 rounded-2xl border-2 border-gray-200 text-base transition-all focus:border-[#217EFD] focus:shadow-[0_0_0_4px_rgba(33,126,253,0.1)]"
+                                    />
+                                    <InputError message={errors.email} />
+                                </div>
+                            )}
 
                             {/* Password */}
                             <div className="grid gap-2">

@@ -16,18 +16,7 @@ class RedirectBasedOnRole
     public function handle(Request $request, Closure $next): Response
     {
         if ($request->user()) {
-            // Admin → Filament
-            if ($request->user()->isAdmin()) {
-                return redirect('/admin');
-            }
-
-            // POP PARRAIN → Dashboard Parrain
-            if ($request->user()->isParrain()) {
-                return redirect()->route('parrain.dashboard');
-            }
-
-            // Influenceur → Dashboard normal
-            return redirect()->route('dashboard');
+            return redirect($request->user()->dashboardRoute());
         }
 
         return $next($request);

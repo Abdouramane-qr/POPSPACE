@@ -15,10 +15,10 @@ use App\Http\Controllers\Api\ParrainController;
 use App\Http\Controllers\Api\Admin\ParrainageAdminController;
 
 // Public routes
-Route::post('/auth/register', [AuthController::class, 'register']);
-Route::post('/auth/login', [AuthController::class, 'login']);
-Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
-Route::post('/auth/verify-invitation-code', [AuthController::class, 'verifyInvitationCode']);
+Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:5,1');
+Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+Route::post('/auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
+Route::post('/auth/verify-invitation-code', [AuthController::class, 'verifyInvitationCode'])->middleware('throttle:20,1');
 
 // Protected routes
 Route::middleware('auth:sanctum')->group(function () {
@@ -58,6 +58,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/opportunities/{id}', [OpportunityController::class, 'show']);
     Route::post('/opportunities/{id}/apply', [OpportunityController::class, 'apply'])->middleware('active.user');
     Route::get('/my-applications', [OpportunityController::class, 'myApplications']);
+    Route::post('/my-opportunities', [OpportunityController::class, 'store'])->middleware('active.user');
+    Route::put('/my-opportunities/{id}', [OpportunityController::class, 'update'])->middleware('active.user');
+    Route::delete('/my-opportunities/{id}', [OpportunityController::class, 'destroy'])->middleware('active.user');
+    Route::get('/my-opportunities', [OpportunityController::class, 'myOpportunities']);
 
     // Collaboration routes (user)
     Route::get('/collaborations', [CollaborationController::class, 'index']);
@@ -130,5 +134,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/commissions', [ParrainController::class, 'mesCommissions']);
         Route::post('/codes', [ParrainController::class, 'genererCode']);
         Route::get('/codes', [ParrainController::class, 'mesCodes']);
+        Route::get('/opportunities/pending', [ParrainController::class, 'pendingOpportunities']);
+        Route::put('/opportunities/{id}/approve', [ParrainController::class, 'approveOpportunity']);
+        Route::put('/opportunities/{id}/reject', [ParrainController::class, 'rejectOpportunity']);
     });
 });

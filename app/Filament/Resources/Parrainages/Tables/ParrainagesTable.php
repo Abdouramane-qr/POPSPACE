@@ -7,6 +7,9 @@ use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Filament\Actions\Action;
+use Illuminate\Support\Facades\Log;
+use App\Models\ActivityLog;
 
 class ParrainagesTable
 {
@@ -90,6 +93,55 @@ class ParrainagesTable
             ])
             ->recordActions([
                 ViewAction::make(),
+                Action::make('suspend')
+                    ->label('Suspendre')
+                    ->icon('heroicon-m-pause')
+                    ->color('danger')
+                    ->visible(fn ($record) => $record->status !== 'suspended')
+                    ->requiresConfirmation()
+                    ->action(function ($record) {
+                        $record->update(['status' => 'suspended']);
+                        ActivityLog::create([
+                            'user_id' => auth()->id(),
+                            'action' => 'parrainage_suspend',
+                            'subject_type' => $record::class,
+                            'subject_id' => $record->id,
+                            'properties' => [],
+                        ]);
+                        Log::info('Parrainage suspended', ['id' => $record->id, 'by' => auth()->id()]);
+                    }),
+                Action::make('activate')
+                    ->label('Activer')
+                    ->icon('heroicon-m-check')
+                    ->color('success')
+                    ->visible(fn ($record) => $record->status !== 'active')
+                    ->action(function ($record) {
+                        $record->update(['status' => 'active']);
+                        ActivityLog::create([
+                            'user_id' => auth()->id(),
+                            'action' => 'parrainage_activate',
+                            'subject_type' => $record::class,
+                            'subject_id' => $record->id,
+                            'properties' => [],
+                        ]);
+                        Log::info('Parrainage activated', ['id' => $record->id, 'by' => auth()->id()]);
+                    }),
+                Action::make('deactivate')
+                    ->label('Mettre inactif')
+                    ->icon('heroicon-m-stop')
+                    ->color('gray')
+                    ->visible(fn ($record) => $record->status !== 'inactive')
+                    ->action(function ($record) {
+                        $record->update(['status' => 'inactive']);
+                        ActivityLog::create([
+                            'user_id' => auth()->id(),
+                            'action' => 'parrainage_deactivate',
+                            'subject_type' => $record::class,
+                            'subject_id' => $record->id,
+                            'properties' => [],
+                        ]);
+                        Log::info('Parrainage deactivated', ['id' => $record->id, 'by' => auth()->id()]);
+                    }),
             ])
             ->defaultSort('created_at', 'desc');
     }

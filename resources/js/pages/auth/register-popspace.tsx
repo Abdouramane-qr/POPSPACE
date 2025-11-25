@@ -40,6 +40,11 @@ const FacebookIcon = ({ className }: { className?: string }) => (
     </svg>
 );
 
+const phoneRegex = /^\+?[0-9\s]{7,20}$/;
+const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
+const pseudoRegex = /^[a-zA-Z0-9_-]+$/;
+const allowedCountries = ['BF', 'CI', 'ML', 'SN', 'NE', 'TG', 'BJ'];
+
 interface RegisterFormData {
     // Étape 1: Code POPP
     invitation_code: string;
@@ -126,7 +131,10 @@ export default function RegisterMultiStep() {
         newsletter: false,
     });
 
-    const verifyInvitationCode = async (code: string) => {
+    const normalizeCode = (code: string) => code.replace(/\s+/g, '').toUpperCase();
+
+    const verifyInvitationCode = async (rawCode: string) => {
+        const code = normalizeCode(rawCode);
         if (code.length < 5) {
             setCodeValid(null);
             return;
@@ -135,9 +143,15 @@ export default function RegisterMultiStep() {
         try {
             const response = await fetch('/api/auth/verify-invitation-code', {
                 method: 'POST',
+                credentials: 'include',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Accept': 'application/json',
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-XSRF-TOKEN':
+                        (document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] &&
+                            decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)![1])) ||
+                        '',
                 },
                 body: JSON.stringify({ code }),
             });
@@ -157,54 +171,88 @@ export default function RegisterMultiStep() {
         }
     };
 
-    const validateStep = (step: number): boolean => {
+    const [validationError, setValidationError] = useState<string | null>(null);
+
+    const getStepValidationError = (step: number): string | null => {
         switch (step) {
             case 1:
-                return codeValid === true && data.invitation_code.length > 0;
+                if (!(codeValid === true && normalizeCode(data.invitation_code).length > 0)) {
+                    return 'Veuillez entrer un code d\'invitation valide.';
+                }
+                return null;
             case 2:
-                return !!(
-                    data.nom &&
-                    data.prenoms &&
-                    data.email &&
-                    data.telephone &&
-                    data.pays &&
-                    data.ville &&
-                    data.quartier &&
-                    data.annee_naissance &&
-                    data.residence &&
-                    data.pseudonyme &&
-                    data.password &&
-                    data.password_confirmation
-                );
+                if (
+                    !(
+                        data.nom &&
+                        data.prenoms &&
+                        data.email &&
+                        data.telephone &&
+                        data.pays &&
+                        data.ville &&
+                        data.quartier &&
+                        data.annee_naissance &&
+                        data.residence &&
+                        data.pseudonyme &&
+                        data.password &&
+                        data.password_confirmation
+                    )
+                ) {
+                    return 'Veuillez remplir tous les champs obligatoires (nom, prénom, email, téléphone...).';
+                }
+                if (!allowedCountries.includes(data.pays)) {
+                    return 'Pays non supporté.';
+                }
+                if (!phoneRegex.test(data.telephone)) {
+                    return 'Téléphone invalide (+XXXXXXXX).';
+                }
+                if (!pseudoRegex.test(data.pseudonyme)) {
+                    return 'Pseudonyme: lettres/chiffres/underscore/tiret uniquement.';
+                }
+                if (!passwordRegex.test(data.password)) {
+                    return 'Mot de passe: 8+ caractères avec majuscule, minuscule et chiffre.';
+                }
+                if (data.password !== data.password_confirmation) {
+                    return 'Les mots de passe doivent correspondre.';
+                }
+                return null;
             case 3:
-                return !!(data.statut_professionnel && data.domaine);
+                if (!(data.statut_professionnel && data.domaine)) {
+                    return 'Veuillez renseigner votre statut professionnel et votre domaine.';
+                }
+                return null;
             case 4:
-                return true; // Au moins un réseau social devrait être vérifié, mais rendu optionnel ici
+                return null; // réseaux sociaux optionnels ici
             case 5:
-                return !!(data.numero_mobile_money && data.accept_terms);
+                if (!(data.numero_mobile_money && data.accept_terms)) {
+                    return 'Numéro Mobile Money et acceptation des CGU requis.';
+                }
+                return null;
             default:
-                return false;
+                return 'Étape inconnue.';
         }
     };
 
-    const [validationError, setValidationError] = useState<string | null>(null);
+    const validateStep = (step: number): boolean => {
+        const error = getStepValidationError(step);
+        if (error) {
+            setValidationError(error);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            return false;
+        }
+
+        setValidationError(null);
+        return true;
+    };
+
+    const isStepValid = (step: number): boolean => getStepValidationError(step) === null;
 
     const nextStep = () => {
-        if (validateStep(currentStep)) {
-            setValidationError(null);
-            if (currentStep < totalSteps) {
-                setCurrentStep(currentStep + 1);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-            }
-        } else {
-            const errorMessages: Record<number, string> = {
-                1: 'Veuillez entrer un code d\'invitation valide.',
-                2: 'Veuillez remplir tous les champs obligatoires (nom, prénom, email, téléphone, etc.).',
-                3: 'Veuillez renseigner votre statut professionnel et votre domaine d\'activité.',
-                4: 'Veuillez ajouter au moins un compte de réseau social.',
-                5: 'Veuillez entrer votre numéro Mobile Money et accepter les conditions.',
-            };
-            setValidationError(errorMessages[currentStep] || 'Veuillez remplir tous les champs obligatoires.');
+        if (!validateStep(currentStep)) {
+            return;
+        }
+
+        if (currentStep < totalSteps) {
+            setCurrentStep(currentStep + 1);
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
     };
@@ -376,8 +424,9 @@ export default function RegisterMultiStep() {
                                             autoFocus
                                             value={data.invitation_code}
                                             onChange={(e) => {
-                                                setData('invitation_code', e.target.value);
-                                                verifyInvitationCode(e.target.value);
+                                                const normalized = normalizeCode(e.target.value);
+                                                setData('invitation_code', normalized);
+                                                verifyInvitationCode(normalized);
                                             }}
                                             placeholder="POPP2025-XXXXX"
                                             className={`h-14 rounded-2xl border-2 text-base transition-all ${
@@ -414,7 +463,7 @@ export default function RegisterMultiStep() {
                                     <Button
                                         type="button"
                                         onClick={nextStep}
-                                        disabled={!validateStep(1)}
+                                        disabled={!isStepValid(1)}
                                         className="flex-1 h-14 rounded-2xl bg-gradient-to-r from-[#217EFD] to-[#1a66d9] font-semibold hover:shadow-[0_10px_30px_rgba(33,126,253,0.4)]"
                                     >
                                         Vérifier et continuer →
@@ -677,7 +726,7 @@ export default function RegisterMultiStep() {
                                     <Button
                                         type="button"
                                         onClick={nextStep}
-                                        disabled={!validateStep(2)}
+                                        disabled={!isStepValid(2)}
                                         className="flex-1 h-14 rounded-2xl bg-gradient-to-r from-[#217EFD] to-[#1a66d9] font-semibold"
                                     >
                                         Continuer →
@@ -797,7 +846,7 @@ export default function RegisterMultiStep() {
                                     <Button
                                         type="button"
                                         onClick={nextStep}
-                                        disabled={!validateStep(3)}
+                                        disabled={!isStepValid(3)}
                                         className="flex-1 h-14 rounded-2xl bg-gradient-to-r from-[#217EFD] to-[#1a66d9] font-semibold"
                                     >
                                         Continuer →
@@ -1157,7 +1206,7 @@ export default function RegisterMultiStep() {
                                     </Button>
                                     <Button
                                         type="submit"
-                                        disabled={processing || !validateStep(5)}
+                                        disabled={processing || !isStepValid(5)}
                                         className="flex-1 h-14 rounded-2xl bg-gradient-to-r from-green-500 to-green-600 font-semibold hover:shadow-[0_10px_30px_rgba(34,197,94,0.4)]"
                                     >
                                         {processing ? (

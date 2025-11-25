@@ -68,6 +68,11 @@ class Opportunity extends Model
         'deliverables',
         'target_audience',
         'status',
+        'approval_status',
+        'created_by',
+        'approved_by_parrain',
+        'approved_by_admin',
+        'review_notes',
         'is_featured',
         'published_at',
         'expires_at',
@@ -88,6 +93,7 @@ class Opportunity extends Model
         'budget_max' => 'integer',
         'spots_total' => 'integer',
         'spots_filled' => 'integer',
+        'review_notes' => 'string',
     ];
 
     /**
@@ -96,6 +102,14 @@ class Opportunity extends Model
     public function brand(): BelongsTo
     {
         return $this->belongsTo(User::class, 'brand_id');
+    }
+
+    /**
+     * Creator (influenceur ou marque) ayant proposé la campagne.
+     */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
     }
 
     /**
@@ -120,6 +134,26 @@ class Opportunity extends Model
     public function scopeActive($query)
     {
         return $query->where('status', 'active')
+            ->where('approval_status', 'approved')
+            ->where('deadline', '>', now())
+            ->whereColumn('spots_filled', '<', 'spots_total');
+    }
+
+    /**
+     * Scope: Opportunités approuvées (peu importe le statut).
+     */
+    public function scopeApproved($query)
+    {
+        return $query->where('approval_status', 'approved');
+    }
+
+    /**
+     * Scope: visibles pour les influenceurs (approuvées, actives, non expirées, avec places).
+     */
+    public function scopeVisibleToInfluencers($query)
+    {
+        return $query->approved()
+            ->where('status', 'active')
             ->where('deadline', '>', now())
             ->whereColumn('spots_filled', '<', 'spots_total');
     }

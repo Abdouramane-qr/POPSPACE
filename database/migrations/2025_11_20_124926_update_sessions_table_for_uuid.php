@@ -11,6 +11,10 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (Schema::getConnection()->getDriverName() === 'sqlite' || !Schema::hasColumn('sessions', 'user_id')) {
+            return;
+        }
+
         // Drop the old column and create a new one with UUID type
         Schema::table('sessions', function (Blueprint $table) {
             $table->dropColumn('user_id');

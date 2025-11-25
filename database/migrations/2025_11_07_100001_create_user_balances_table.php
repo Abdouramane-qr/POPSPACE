@@ -2,8 +2,8 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -12,8 +12,14 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('user_balances', function (Blueprint $table) {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+        $isPgsql = DB::connection()->getDriverName() === 'pgsql';
+        $uuidDefault = $isPgsql ? DB::raw('gen_random_uuid()') : null;
+
+        Schema::create('user_balances', function (Blueprint $table) use ($uuidDefault) {
+            $id = $table->uuid('id')->primary();
+            if ($uuidDefault) {
+                $id->default($uuidDefault);
+            }
             $table->uuid('user_id')->unique()->comment('Utilisateur propriétaire du solde');
             $table->integer('available_balance')->default(0)->comment('Solde disponible en FCFA');
             $table->integer('pending_balance')->default(0)->comment('Gains en attente de validation en FCFA');

@@ -6,6 +6,7 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Actions\Action;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\IconColumn;
@@ -103,6 +104,19 @@ class ParrainsTable
             ->recordActions([
                 ViewAction::make(),
                 EditAction::make(),
+                Action::make('activate')
+                    ->label('Activer')
+                    ->color('success')
+                    ->icon('heroicon-m-check')
+                    ->visible(fn ($record) => $record->status !== 'active')
+                    ->action(fn ($record) => $record->update(['status' => 'active'])),
+                Action::make('suspend')
+                    ->label('Suspendre')
+                    ->color('danger')
+                    ->icon('heroicon-m-pause')
+                    ->visible(fn ($record) => $record->status !== 'suspended')
+                    ->requiresConfirmation()
+                    ->action(fn ($record) => $record->update(['status' => 'suspended'])),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
