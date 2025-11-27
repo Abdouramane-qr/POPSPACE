@@ -105,6 +105,8 @@ class AdminPanelProvider extends PanelProvider
                 'Contenu',
                 'Paiements',
                 'Parrainage',
+                'Marketing',
+                'PopStars',
             ])
             ->favicon(asset('images/favicon-popspace.svg'));
     }

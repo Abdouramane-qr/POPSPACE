@@ -2,7 +2,11 @@
 
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\LeadController;
+use App\Http\Controllers\Admin\LeadExportController;
 use App\Http\Controllers\Parrain\DashboardController as ParrainDashboardController;
+use App\Http\Controllers\WithdrawalController;
+use App\Http\Controllers\Webhooks\MockPaymentWebhookController;
 use Illuminate\Foundation\Auth\EmailVerificationRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -15,6 +19,17 @@ Route::get('/', function () {
         'canRegister' => Features::enabled(Features::registration()),
     ]);
 })->name('home')->middleware('redirect.role');
+
+Route::post('/leads', [LeadController::class, 'store'])->name('leads.store');
+Route::middleware(['auth', 'is.admin'])->group(function () {
+    Route::get('/leads/export', LeadExportController::class)->name('leads.export');
+});
+
+Route::middleware(['auth'])->group(function () {
+    Route::post('/withdrawals', [WithdrawalController::class, 'store'])->name('withdrawals.store');
+});
+
+Route::post('/webhooks/payments/mock', MockPaymentWebhookController::class)->name('webhooks.payments.mock');
 
 // Routes d'authentification PopSpace (personnalisées)
 Route::middleware('guest')->group(function () {

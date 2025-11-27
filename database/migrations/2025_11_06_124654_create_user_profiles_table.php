@@ -29,6 +29,9 @@ return new class extends Migration
             $table->decimal('engagement_score', 5, 2)->default(0);
             $table->boolean('influence_verified')->default(false);
             $table->string('avatar_url')->nullable();
+            $table->integer('daily_views_quota')->default(0);
+            $table->json('platform_views_quota')->nullable();
+            $table->integer('estimated_earning')->default(0);
             $table->timestamps();
 
             $table->foreign('user_id')->references('id')->on('users')->onDelete('cascade');

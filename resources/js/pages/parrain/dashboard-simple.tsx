@@ -1,6 +1,7 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { type SharedData } from '@/types';
+import { useForm } from '@inertiajs/react';
 
 interface ParrainDashboardProps {
     user_status: string;
@@ -25,12 +26,78 @@ interface ParrainDashboardProps {
         parrainee_at: string;
         status: string;
     }[];
+    withdrawals: {
+        id: string;
+        amount_requested: number;
+        status: string;
+        recipient_phone: string;
+        method?: string | null;
+        created_at: string;
+        reviewed_at?: string | null;
+    }[];
+    payments: {
+        id: string;
+        amount: number;
+        status: string;
+        method: string | null;
+        recipient_phone: string | null;
+        transaction_id: string | null;
+        created_at: string;
+    }[];
 }
 
-export default function ParrainDashboard({ user_status, stats, masterCode, filleuls }: ParrainDashboardProps) {
+export default function ParrainDashboard({
+    user_status,
+    stats,
+    masterCode,
+    filleuls,
+    withdrawals,
+    payments,
+}: ParrainDashboardProps) {
     const { flash } = usePage<SharedData>().props;
     const [copyMessage, setCopyMessage] = useState<string | null>(null);
-    const [filleulFilter, setFilleulFilter] = useState<'all' | 'active' | 'pending'>('all');
+    const [filleulFilter, setFilleulFilter] = useState<
+        'all' | 'active' | 'pending_or_inactive' | 'suspended_or_rejected'
+    >('all');
+    const [sortKey, setSortKey] = useState<'recent' | 'oldest' | 'gains' | 'commissions'>('recent');
+    const [currentPage, setCurrentPage] = useState(1);
+    const pageSize = 5;
+    const withdrawalForm = useForm({
+        amount: '',
+        phone: '',
+        method: 'orange_money',
+    });
+    const statusBadge = (status: string) => {
+        switch (status) {
+            case 'paid':
+            case 'completed':
+                return { label: 'Payé', classes: 'bg-green-50 text-green-700' };
+            case 'processing':
+                return { label: 'En cours', classes: 'bg-blue-50 text-blue-700' };
+            case 'pending':
+                return { label: 'En attente', classes: 'bg-amber-50 text-amber-700' };
+            case 'rejected':
+            case 'failed':
+                return { label: 'Échoué', classes: 'bg-red-50 text-red-700' };
+            default:
+                return { label: status, classes: 'bg-gray-100 text-gray-700' };
+        }
+    };
+
+    const methodDisplay = (method?: string | null) => {
+        switch (method) {
+            case 'orange_money':
+                return { label: 'Orange Money', badge: 'OM', classes: 'bg-[#f60] text-white' };
+            case 'moov_money':
+                return { label: 'Moov Money', badge: 'MV', classes: 'bg-[#005baa] text-white' };
+            case 'wave':
+                return { label: 'Wave', badge: 'WV', classes: 'bg-[#0095ff] text-white' };
+            case 'coris_money':
+                return { label: 'Coris Money', badge: 'CR', classes: 'bg-[#1f3c88] text-white' };
+            default:
+                return { label: '—', badge: '??', classes: 'bg-gray-200 text-gray-700' };
+        }
+    };
     const navItems = useMemo(
         () => [
             { id: 'overview', label: 'Aperçu', icon: '📊' },
@@ -45,13 +112,69 @@ export default function ParrainDashboard({ user_status, stats, masterCode, fille
     const filteredFilleuls = useMemo(() => {
         if (filleulFilter === 'all') return filleuls;
         if (filleulFilter === 'active') return filleuls.filter((f) => f.status === 'active');
-        if (filleulFilter === 'pending')
+        if (filleulFilter === 'pending_or_inactive')
             return filleuls.filter((f) => f.status === 'pending' || f.status === 'inactive');
+        if (filleulFilter === 'suspended_or_rejected')
+            return filleuls.filter((f) => f.status === 'suspended' || f.status === 'rejected');
         return filleuls;
     }, [filleulFilter, filleuls]);
 
+    const sortedFilleuls = useMemo(() => {
+        const getDate = (value: string) => (value ? new Date(value).getTime() : 0);
+        return [...filteredFilleuls].sort((a, b) => {
+            switch (sortKey) {
+                case 'recent':
+                    return getDate(b.parrainee_at) - getDate(a.parrainee_at);
+                case 'oldest':
+                    return getDate(a.parrainee_at) - getDate(b.parrainee_at);
+                case 'gains':
+                    return b.total_earned - a.total_earned;
+                case 'commissions':
+                    return b.commission_generated - a.commission_generated;
+                default:
+                    return 0;
+            }
+        });
+    }, [filteredFilleuls, sortKey]);
+
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [filleulFilter, sortKey]);
+
+    const totalPages = useMemo(() => Math.max(1, Math.ceil(sortedFilleuls.length / pageSize)), [sortedFilleuls.length]);
+    const paginatedFilleuls = useMemo(
+        () => sortedFilleuls.slice((currentPage - 1) * pageSize, currentPage * pageSize),
+        [sortedFilleuls, currentPage, pageSize]
+    );
+
     const formatCurrency = (amount: number) => {
         return new Intl.NumberFormat('fr-FR').format(amount) + ' FCFA';
+    };
+
+    const formatDate = (isoDate: string) => {
+        if (!isoDate) return '—';
+        return new Intl.DateTimeFormat('fr-FR', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+        }).format(new Date(isoDate));
+    };
+
+    const statusDisplay = (status: string) => {
+        switch (status) {
+            case 'active':
+                return { label: 'Actif', classes: 'bg-green-50 text-green-700' };
+            case 'pending':
+                return { label: 'En attente', classes: 'bg-amber-50 text-amber-700' };
+            case 'inactive':
+                return { label: 'Inactif', classes: 'bg-gray-100 text-gray-600' };
+            case 'suspended':
+                return { label: 'Suspendu', classes: 'bg-red-50 text-red-700' };
+            case 'rejected':
+                return { label: 'Rejeté', classes: 'bg-red-50 text-red-700' };
+            default:
+                return { label: status, classes: 'bg-gray-100 text-gray-600' };
+        }
     };
 
     const copyToClipboard = async (text: string) => {
@@ -198,6 +321,93 @@ export default function ParrainDashboard({ user_status, stats, masterCode, fille
                                 </section>
                             )}
 
+                            <section id="withdrawal" className="rounded-2xl border border-[#e2e8f0] bg-white p-6 shadow-lg">
+                                <h2 className="mb-4 flex items-center gap-2 text-xl font-bold text-gray-900">
+                                    <span>💸</span> Retirer mes gains
+                                </h2>
+                                {flash?.success && (
+                                    <div className="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+                                        {flash.success}
+                                    </div>
+                                )}
+                                {flash?.error && (
+                                    <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                                        {flash.error}
+                                    </div>
+                                )}
+                                <form
+                                    className="grid gap-4 md:grid-cols-2"
+                                    onSubmit={(e) => {
+                                        e.preventDefault();
+                                        withdrawalForm.post('/withdrawals', {
+                                            preserveScroll: true,
+                                            onSuccess: () => withdrawalForm.reset(),
+                                        });
+                                    }}
+                                >
+                                    <div>
+                                        <label className="text-sm font-semibold text-gray-700">Montant (FCFA)</label>
+                                        <input
+                                            type="number"
+                                            min={5000}
+                                            className="mt-1 w-full rounded-xl border border-gray-200 px-4 py-2 text-sm focus:border-[#217EFD] focus:ring-2 focus:ring-[#217EFD]/20"
+                                            placeholder="Min. 5000"
+                                            value={withdrawalForm.data.amount}
+                                            onChange={(e) => withdrawalForm.setData('amount', e.target.value)}
+                                        />
+                                        {withdrawalForm.errors.amount && (
+                                            <p className="mt-1 text-xs text-red-600">{withdrawalForm.errors.amount}</p>
+                                        )}
+                                    </div>
+                                    <div>
+                                        <label className="text-sm font-semibold text-gray-700">Téléphone Mobile Money</label>
+                                        <input
+                                            type="tel"
+                                            className="mt-1 w-full rounded-xl border border-gray-200 px-4 py-2 text-sm focus:border-[#217EFD] focus:ring-2 focus:ring-[#217EFD]/20"
+                                            placeholder="+226 ..."
+                                            value={withdrawalForm.data.phone}
+                                            onChange={(e) => withdrawalForm.setData('phone', e.target.value)}
+                                        />
+                                        {withdrawalForm.errors.phone && (
+                                            <p className="mt-1 text-xs text-red-600">{withdrawalForm.errors.phone}</p>
+                                        )}
+                                    </div>
+                                    <div>
+                                        <label className="text-sm font-semibold text-gray-700">Opérateur</label>
+                                        <select
+                                            className="mt-1 w-full rounded-xl border border-gray-200 px-4 py-2 text-sm focus:border-[#217EFD] focus:ring-2 focus:ring-[#217EFD]/20"
+                                            value={withdrawalForm.data.method}
+                                            onChange={(e) =>
+                                                withdrawalForm.setData(
+                                                    'method',
+                                                    e.target.value as 'orange_money' | 'moov_money' | 'wave' | 'coris_money'
+                                                )
+                                            }
+                                        >
+                                            <option value="orange_money">Orange Money</option>
+                                            <option value="moov_money">Moov Money</option>
+                                            <option value="wave">Wave</option>
+                                            <option value="coris_money">Coris Money</option>
+                                        </select>
+                                        {withdrawalForm.errors.method && (
+                                            <p className="mt-1 text-xs text-red-600">{withdrawalForm.errors.method}</p>
+                                        )}
+                                    </div>
+                                    <div className="md:col-span-2 flex items-center gap-3">
+                                        <button
+                                            type="submit"
+                                            disabled={withdrawalForm.processing}
+                                            className="rounded-xl bg-[#217EFD] px-5 py-2 text-sm font-semibold text-white hover:bg-[#1a66d9] disabled:opacity-60"
+                                        >
+                                            Envoyer la demande
+                                        </button>
+                                        <p className="text-xs text-gray-500">
+                                            Minimum 5000 FCFA. Transfert Mobile Money après validation.
+                                        </p>
+                                    </div>
+                                </form>
+                            </section>
+
                             <section id="overview" className="grid grid-cols-1 gap-6 md:grid-cols-3">
                                 <div className="rounded-2xl border-2 border-[#e2e8f0] bg-white p-6 shadow-lg">
                                     <div className="text-sm text-gray-600 mb-1">💰 Commissions Totales</div>
@@ -247,18 +457,63 @@ export default function ParrainDashboard({ user_status, stats, masterCode, fille
                                 <div className="mt-6 rounded-2xl border border-[#e2e8f0] bg-[#F1F5F7] p-4">
                                     <div className="mb-3 flex items-center justify-between">
                                         <p className="text-sm font-semibold text-gray-800">Derniers filleuls</p>
-                                        <div className="flex items-center gap-2 text-xs">
-                                            <select
-                                                className="rounded-lg border border-[#e2e8f0] bg-white px-2 py-1 text-xs font-semibold text-gray-700"
-                                                value={filleulFilter}
-                                                onChange={(e) =>
-                                                    setFilleulFilter(e.target.value as 'all' | 'active' | 'pending')
-                                                }
-                                            >
-                                                <option value="all">Tous</option>
-                                                <option value="active">Actifs</option>
-                                                <option value="pending">En attente/Inactifs</option>
-                                            </select>
+                                        <div className="flex items-center gap-3 text-xs">
+                                            <span className="text-gray-600">
+                                                {filteredFilleuls.length} affiché{filteredFilleuls.length > 1 ? 's' : ''}
+                                            </span>
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <select
+                                                    className="rounded-lg border border-[#e2e8f0] bg-white px-2 py-1 text-xs font-semibold text-gray-700"
+                                                    value={filleulFilter}
+                                                    onChange={(e) =>
+                                                        setFilleulFilter(
+                                                            e.target.value as
+                                                                | 'all'
+                                                                | 'active'
+                                                                | 'pending_or_inactive'
+                                                                | 'suspended_or_rejected'
+                                                        )
+                                                    }
+                                                >
+                                                    <option value="all">Tous</option>
+                                                    <option value="active">Actifs</option>
+                                                    <option value="pending_or_inactive">En attente / Inactifs</option>
+                                                    <option value="suspended_or_rejected">Suspendus / Rejetés</option>
+                                                </select>
+                                                <select
+                                                    className="rounded-lg border border-[#e2e8f0] bg-white px-2 py-1 text-xs font-semibold text-gray-700"
+                                                    value={sortKey}
+                                                    onChange={(e) =>
+                                                        setSortKey(
+                                                            e.target.value as 'recent' | 'oldest' | 'gains' | 'commissions'
+                                                        )
+                                                    }
+                                                >
+                                                    <option value="recent">Tri: plus récents</option>
+                                                    <option value="oldest">Tri: plus anciens</option>
+                                                    <option value="gains">Tri: gains</option>
+                                                    <option value="commissions">Tri: commissions</option>
+                                                </select>
+                                            </div>
+                                            <div className="flex items-center gap-1 text-xs text-gray-700">
+                                                <button
+                                                    className="rounded-lg border border-[#e2e8f0] bg-white px-2 py-1 font-semibold disabled:opacity-50"
+                                                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                                                    disabled={currentPage === 1}
+                                                >
+                                                    ←
+                                                </button>
+                                                <span className="px-2">
+                                                    Page {currentPage}/{totalPages}
+                                                </span>
+                                                <button
+                                                    className="rounded-lg border border-[#e2e8f0] bg-white px-2 py-1 font-semibold disabled:opacity-50"
+                                                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                                                    disabled={currentPage === totalPages}
+                                                >
+                                                    →
+                                                </button>
+                                            </div>
                                             <Link
                                                 href="/parrain/filleuls"
                                                 className="text-xs font-semibold text-[#217EFD] hover:underline"
@@ -271,47 +526,61 @@ export default function ParrainDashboard({ user_status, stats, masterCode, fille
                                         <p className="text-xs text-gray-600">Aucun filleul pour le moment.</p>
                                     )}
                                     {filteredFilleuls.length > 0 && (
-                                        <div className="overflow-x-auto">
-                                            <table className="min-w-full text-sm">
-                                                <thead>
-                                                    <tr className="text-left text-gray-600">
-                                                        <th className="py-2 pr-3">Pseudonyme</th>
-                                                        <th className="py-2 pr-3">Email</th>
-                                                        <th className="py-2 pr-3">Statut</th>
-                                                        <th className="py-2 pr-3">Gains</th>
-                                                        <th className="py-2 pr-3">Commissions</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    {filteredFilleuls.map((f) => (
-                                                        <tr key={f.id} className="border-t border-[#e2e8f0]">
-                                                            <td className="py-2 pr-3 font-semibold text-gray-900">
-                                                                {f.pseudonyme}
-                                                            </td>
-                                                            <td className="py-2 pr-3 text-gray-600">{f.email}</td>
-                                                            <td className="py-2 pr-3">
-                                                                <span
-                                                                    className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                                                                        f.status === 'active'
-                                                                            ? 'bg-green-50 text-green-700'
-                                                                            : f.status === 'pending'
-                                                                                ? 'bg-amber-50 text-amber-700'
-                                                                                : 'bg-gray-100 text-gray-600'
-                                                                    }`}
-                                                                >
-                                                                    {f.status}
-                                                                </span>
-                                                            </td>
-                                                            <td className="py-2 pr-3 text-gray-800">
-                                                                {formatCurrency(f.total_earned)}
-                                                            </td>
-                                                            <td className="py-2 pr-3 text-gray-800">
-                                                                {formatCurrency(f.commission_generated)}
-                                                            </td>
+                                        <div className="space-y-3">
+                                            <div className="text-[11px] text-gray-600">
+                                                <span className="mr-3 inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-1 text-green-700">
+                                                    ● Actif
+                                                </span>
+                                                <span className="mr-3 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-amber-700">
+                                                    ● En attente
+                                                </span>
+                                                <span className="mr-3 inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-1 text-gray-700">
+                                                    ● Inactif
+                                                </span>
+                                                <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-1 text-red-700">
+                                                    ● Suspendu/Rejeté
+                                                </span>
+                                            </div>
+                                            <div className="overflow-x-auto">
+                                                <table className="min-w-full text-sm">
+                                                    <thead>
+                                                        <tr className="text-left text-gray-600">
+                                                            <th className="py-2 pr-3">Pseudonyme</th>
+                                                            <th className="py-2 pr-3">Email</th>
+                                                            <th className="py-2 pr-3">Statut</th>
+                                                            <th className="py-2 pr-3">Inscription</th>
+                                                            <th className="py-2 pr-3">Gains</th>
+                                                            <th className="py-2 pr-3">Commissions</th>
                                                         </tr>
-                                                    ))}
-                                                </tbody>
-                                            </table>
+                                                    </thead>
+                                                    <tbody>
+                                                    {paginatedFilleuls.map((f) => (
+                                                            <tr key={f.id} className="border-t border-[#e2e8f0]">
+                                                                <td className="py-2 pr-3 font-semibold text-gray-900">
+                                                                    {f.pseudonyme}
+                                                                </td>
+                                                                <td className="py-2 pr-3 text-gray-600">{f.email}</td>
+                                                                <td className="py-2 pr-3">
+                                                                    <span
+                                                                        className={`rounded-full px-3 py-1 text-xs font-semibold ${statusDisplay(f.status).classes}`}
+                                                                    >
+                                                                        {statusDisplay(f.status).label}
+                                                                    </span>
+                                                                </td>
+                                                                <td className="py-2 pr-3 text-gray-600">
+                                                                    {formatDate(f.parrainee_at)}
+                                                                </td>
+                                                                <td className="py-2 pr-3 text-gray-800">
+                                                                    {formatCurrency(f.total_earned)}
+                                                                </td>
+                                                                <td className="py-2 pr-3 text-gray-800">
+                                                                    {formatCurrency(f.commission_generated)}
+                                                                </td>
+                                                            </tr>
+                                                        ))}
+                                                    </tbody>
+                                                </table>
+                                            </div>
                                         </div>
                                     )}
                                 </div>
@@ -340,6 +609,108 @@ export default function ParrainDashboard({ user_status, stats, masterCode, fille
                                             {formatCurrency(stats.total_commissions_earned)}
                                         </span>
                                     </div>
+                                </div>
+                            </section>
+
+                            <section id="withdrawals-history" className="rounded-2xl bg-white p-6 shadow-lg">
+                                <h2 className="mb-3 flex items-center gap-2 text-xl font-bold text-gray-900">
+                                    <span>📜</span> Historique retraits
+                                </h2>
+                                <div className="overflow-x-auto">
+                                    <table className="min-w-full text-sm">
+                                        <thead>
+                                            <tr className="text-left text-gray-600">
+                                                <th className="py-2 pr-3">Montant</th>
+                                                <th className="py-2 pr-3">Téléphone</th>
+                                                <th className="py-2 pr-3">Opérateur</th>
+                                                <th className="py-2 pr-3">Statut</th>
+                                                <th className="py-2 pr-3">Date</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {withdrawals.map((w) => (
+                                                <tr key={w.id} className="border-t border-[#e2e8f0]">
+                                                    <td className="py-2 pr-3 font-semibold text-gray-900">
+                                                        {formatCurrency(w.amount_requested)}
+                                                    </td>
+                                                    <td className="py-2 pr-3 text-gray-600">{w.recipient_phone}</td>
+                                                    <td className="py-2 pr-3 text-gray-700">
+                                                        <span
+                                                            className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${methodDisplay(w.method).classes}`}
+                                                        >
+                                                            <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px]">
+                                                                {methodDisplay(w.method).badge}
+                                                            </span>
+                                                            {methodDisplay(w.method).label}
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-2 pr-3">
+                                                        <span
+                                                            className={`rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(w.status).classes}`}
+                                                        >
+                                                            {statusBadge(w.status).label}
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-2 pr-3 text-gray-600">
+                                                        {formatDate(w.created_at)}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                    {withdrawals.length === 0 && (
+                                        <p className="mt-2 text-xs text-gray-600">Aucun retrait pour le moment.</p>
+                                    )}
+                                </div>
+                            </section>
+
+                            <section id="payments-history" className="rounded-2xl bg-white p-6 shadow-lg">
+                                <h2 className="mb-3 flex items-center gap-2 text-xl font-bold text-gray-900">
+                                    <span>🧾</span> Paiements Mobile Money
+                                </h2>
+                                <div className="overflow-x-auto">
+                                    <table className="min-w-full text-sm">
+                                        <thead>
+                                            <tr className="text-left text-gray-600">
+                                                <th className="py-2 pr-3">Montant</th>
+                                                <th className="py-2 pr-3">Méthode</th>
+                                                <th className="py-2 pr-3">Téléphone</th>
+                                                <th className="py-2 pr-3">Statut</th>
+                                                <th className="py-2 pr-3">Réf</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {payments.map((p) => (
+                                                <tr key={p.id} className="border-t border-[#e2e8f0]">
+                                                    <td className="py-2 pr-3 font-semibold text-gray-900">
+                                                        {formatCurrency(p.amount)}
+                                                    </td>
+                                                    <td className="py-2 pr-3 text-gray-700">
+                                                        <span
+                                                            className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${methodDisplay(p.method).classes}`}
+                                                        >
+                                                            <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px]">
+                                                                {methodDisplay(p.method).badge}
+                                                            </span>
+                                                            {methodDisplay(p.method).label}
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-2 pr-3 text-gray-600">{p.recipient_phone ?? '—'}</td>
+                                                    <td className="py-2 pr-3">
+                                                        <span
+                                                            className={`rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(p.status).classes}`}
+                                                        >
+                                                            {statusBadge(p.status).label}
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-2 pr-3 text-gray-600">{p.transaction_id ?? '—'}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                    {payments.length === 0 && (
+                                        <p className="mt-2 text-xs text-gray-600">Aucun paiement déclenché.</p>
+                                    )}
                                 </div>
                             </section>
 

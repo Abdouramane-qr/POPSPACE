@@ -46,6 +46,10 @@ class UserProfile extends Model
         'engagement_score',
         'influence_verified',
         'avatar_url',
+        'genre',
+        'daily_views_quota',
+        'platform_views_quota',
+        'estimated_earning',
     ];
 
     /**
@@ -59,6 +63,10 @@ class UserProfile extends Model
         'total_followers' => 'integer',
         'engagement_score' => 'decimal:2',
         'influence_verified' => 'boolean',
+        'genre' => 'string',
+        'daily_views_quota' => 'integer',
+        'platform_views_quota' => 'array',
+        'estimated_earning' => 'integer',
     ];
 
     /**

@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $amount_requested Amount requested in FCFA
  * @property int $amount_available Balance at request time in FCFA
  * @property string $recipient_phone Mobile Money number
+ * @property string|null $method (orange_money|moov_money|wave|coris_money)
  * @property string $status (pending|approved|rejected|paid)
  * @property string|null $rejection_reason
  * @property string|null $reviewed_by
@@ -47,6 +48,7 @@ class PaymentRequest extends Model
         'amount_requested',
         'amount_available',
         'recipient_phone',
+        'method',
         'status',
         'rejection_reason',
         'reviewed_by',

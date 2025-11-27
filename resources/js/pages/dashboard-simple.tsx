@@ -1,5 +1,6 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
+import { useForm } from '@inertiajs/react';
 import { type SharedData } from '@/types';
 
 interface DashboardProps {
@@ -10,6 +11,24 @@ interface DashboardProps {
         total_earned: number;
         can_withdraw: boolean;
     };
+    withdrawals: {
+        id: string;
+        amount_requested: number;
+        status: string;
+        recipient_phone: string;
+        method?: string | null;
+        created_at: string;
+        reviewed_at?: string | null;
+    }[];
+    payments: {
+        id: string;
+        amount: number;
+        status: string;
+        method: string | null;
+        recipient_phone: string | null;
+        transaction_id: string | null;
+        created_at: string;
+    }[];
     stats: {
         total_collaborations: number;
         active_collaborations: number;
@@ -46,8 +65,13 @@ type OpportunityDetail = MyOpportunity & {
     description: string;
 };
 
-export default function Dashboard({ user_status, balance, stats }: DashboardProps) {
+export default function Dashboard({ user_status, balance, stats, withdrawals, payments }: DashboardProps) {
     const { flash } = usePage<SharedData>().props;
+    const withdrawalForm = useForm({
+        amount: '',
+        phone: '',
+        method: 'orange_money',
+    });
     const [myOpportunities, setMyOpportunities] = useState<MyOpportunity[]>([]);
     const [loadingCampaigns, setLoadingCampaigns] = useState(false);
     const [formOpen, setFormOpen] = useState(false);
@@ -104,6 +128,46 @@ export default function Dashboard({ user_status, balance, stats }: DashboardProp
 
     const formatCurrency = (amount: number) => {
         return new Intl.NumberFormat('fr-FR').format(amount) + ' FCFA';
+    };
+
+    const formatDate = (isoDate: string) => {
+        return new Intl.DateTimeFormat('fr-FR', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+        }).format(new Date(isoDate));
+    };
+
+    const statusBadge = (status: string) => {
+        switch (status) {
+            case 'paid':
+            case 'completed':
+                return { label: 'Payé', classes: 'bg-green-50 text-green-700' };
+            case 'processing':
+                return { label: 'En cours', classes: 'bg-blue-50 text-blue-700' };
+            case 'pending':
+                return { label: 'En attente', classes: 'bg-amber-50 text-amber-700' };
+            case 'rejected':
+            case 'failed':
+                return { label: 'Échoué', classes: 'bg-red-50 text-red-700' };
+            default:
+                return { label: status, classes: 'bg-gray-100 text-gray-700' };
+        }
+    };
+
+    const methodDisplay = (method?: string | null) => {
+        switch (method) {
+            case 'orange_money':
+                return { label: 'Orange Money', badge: 'OM', classes: 'bg-[#f60] text-white' };
+            case 'moov_money':
+                return { label: 'Moov Money', badge: 'MV', classes: 'bg-[#005baa] text-white' };
+            case 'wave':
+                return { label: 'Wave', badge: 'WV', classes: 'bg-[#0095ff] text-white' };
+            case 'coris_money':
+                return { label: 'Coris Money', badge: 'CR', classes: 'bg-[#1f3c88] text-white' };
+            default:
+                return { label: '—', badge: '??', classes: 'bg-gray-200 text-gray-700' };
+        }
     };
 
     const getCsrfToken = () => {
@@ -398,6 +462,7 @@ export default function Dashboard({ user_status, balance, stats }: DashboardProp
         () => [
             { id: 'statut', label: 'Validation compte', icon: '🛡️' },
             { id: 'balance', label: 'Mes gains', icon: '💰' },
+            { id: 'withdrawal', label: 'Retrait', icon: '💸' },
             { id: 'stats', label: 'Statistiques', icon: '📈' },
             { id: 'actions', label: 'Actions', icon: '🚀' },
             { id: 'campaigns', label: 'Campagnes', icon: '📢' },
@@ -440,10 +505,16 @@ export default function Dashboard({ user_status, balance, stats }: DashboardProp
                 </div>
 
                 <div className="container mx-auto px-4 py-8">
-                    {flash?.success && (
-                        <div className="mb-6 rounded-lg border border-green-200 bg-green-50 p-4 text-green-800 shadow">
-                            <p className="font-semibold">Succès</p>
-                            <p className="text-sm opacity-90">{flash.success}</p>
+                                {flash?.success && (
+                                    <div className="mb-6 rounded-lg border border-green-200 bg-green-50 p-4 text-green-800 shadow">
+                                        <p className="font-semibold">Succès</p>
+                                        <p className="text-sm opacity-90">{flash.success}</p>
+                                    </div>
+                                )}
+                    {flash?.error && (
+                        <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-800 shadow">
+                            <p className="font-semibold">Erreur</p>
+                            <p className="text-sm opacity-90">{flash.error}</p>
                         </div>
                     )}
 
@@ -535,7 +606,13 @@ export default function Dashboard({ user_status, balance, stats }: DashboardProp
                                         {formatCurrency(balance.available_balance)}
                                     </div>
                                     {balance.can_withdraw && (
-                                        <button className="mt-4 w-full rounded-xl bg-green-500 py-2 text-white shadow hover:bg-green-600 transition">
+                                        <button
+                                            onClick={() => {
+                                                const anchor = document.getElementById('withdrawal');
+                                                if (anchor) anchor.scrollIntoView({ behavior: 'smooth' });
+                                            }}
+                                            className="mt-4 w-full rounded-xl bg-green-500 py-2 text-white shadow hover:bg-green-600 transition"
+                                        >
                                             Retirer
                                         </button>
                                     )}
@@ -555,6 +632,193 @@ export default function Dashboard({ user_status, balance, stats }: DashboardProp
                                         {formatCurrency(balance.total_earned)}
                                     </div>
                                     <div className="text-xs text-gray-500 mt-2">Depuis le début</div>
+                                </div>
+                            </section>
+
+                            <section id="withdrawal" className="rounded-2xl border border-[#e2e8f0] bg-white p-6 shadow-lg">
+                                <h2 className="mb-4 flex items-center gap-2 text-xl font-bold text-gray-900">
+                                    <span>💸</span> Retirer mes gains
+                                </h2>
+                                {flash?.success && (
+                                    <div className="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+                                        {flash.success}
+                                    </div>
+                                )}
+                                {flash?.error && (
+                                    <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                                        {flash.error}
+                                    </div>
+                                )}
+                                <form
+                                    className="grid gap-4 md:grid-cols-2"
+                                    onSubmit={(e) => {
+                                        e.preventDefault();
+                                        withdrawalForm.post('/withdrawals', {
+                                            preserveScroll: true,
+                                            onSuccess: () => withdrawalForm.reset(),
+                                        });
+                                    }}
+                                >
+                                    <div>
+                                        <label className="text-sm font-semibold text-gray-700">Montant (FCFA)</label>
+                                        <input
+                                            type="number"
+                                            min={5000}
+                                            className="mt-1 w-full rounded-xl border border-gray-200 px-4 py-2 text-sm focus:border-[#217EFD] focus:ring-2 focus:ring-[#217EFD]/20"
+                                            placeholder="Min. 5000"
+                                            value={withdrawalForm.data.amount}
+                                            onChange={(e) => withdrawalForm.setData('amount', e.target.value)}
+                                        />
+                                        {withdrawalForm.errors.amount && (
+                                            <p className="mt-1 text-xs text-red-600">{withdrawalForm.errors.amount}</p>
+                                        )}
+                                    </div>
+                                    <div>
+                                        <label className="text-sm font-semibold text-gray-700">Téléphone Mobile Money</label>
+                                        <input
+                                            type="tel"
+                                            className="mt-1 w-full rounded-xl border border-gray-200 px-4 py-2 text-sm focus:border-[#217EFD] focus:ring-2 focus:ring-[#217EFD]/20"
+                                            placeholder="+226 ..."
+                                            value={withdrawalForm.data.phone}
+                                            onChange={(e) => withdrawalForm.setData('phone', e.target.value)}
+                                        />
+                                        {withdrawalForm.errors.phone && (
+                                            <p className="mt-1 text-xs text-red-600">{withdrawalForm.errors.phone}</p>
+                                        )}
+                                    </div>
+                                    <div>
+                                        <label className="text-sm font-semibold text-gray-700">Opérateur</label>
+                                        <select
+                                            className="mt-1 w-full rounded-xl border border-gray-200 px-4 py-2 text-sm focus:border-[#217EFD] focus:ring-2 focus:ring-[#217EFD]/20"
+                                            value={withdrawalForm.data.method}
+                                            onChange={(e) =>
+                                                withdrawalForm.setData(
+                                                    'method',
+                                                    e.target.value as 'orange_money' | 'moov_money' | 'wave' | 'coris_money'
+                                                )
+                                            }
+                                        >
+                                            <option value="orange_money">Orange Money</option>
+                                            <option value="moov_money">Moov Money</option>
+                                            <option value="wave">Wave</option>
+                                            <option value="coris_money">Coris Money</option>
+                                        </select>
+                                        {withdrawalForm.errors.method && (
+                                            <p className="mt-1 text-xs text-red-600">{withdrawalForm.errors.method}</p>
+                                        )}
+                                    </div>
+                                    <div className="md:col-span-2 flex items-center gap-3">
+                                        <button
+                                            type="submit"
+                                            disabled={withdrawalForm.processing}
+                                            className="rounded-xl bg-[#217EFD] px-5 py-2 text-sm font-semibold text-white hover:bg-[#1a66d9] disabled:opacity-60"
+                                        >
+                                            Envoyer la demande
+                                        </button>
+                                        <p className="text-xs text-gray-500">
+                                            Minimum 5000 FCFA. Transfert Mobile Money après validation admin.
+                                        </p>
+                                    </div>
+                                </form>
+                            </section>
+
+                            <section id="withdrawals-history" className="rounded-2xl bg-white p-6 shadow-lg">
+                                <h2 className="mb-3 flex items-center gap-2 text-xl font-bold text-gray-900">
+                                    <span>📜</span> Historique retraits
+                                </h2>
+                                <div className="overflow-x-auto">
+                                    <table className="min-w-full text-sm">
+                                        <thead>
+                                            <tr className="text-left text-gray-600">
+                                                <th className="py-2 pr-3">Montant</th>
+                                                <th className="py-2 pr-3">Téléphone</th>
+                                                <th className="py-2 pr-3">Opérateur</th>
+                                                <th className="py-2 pr-3">Statut</th>
+                                                <th className="py-2 pr-3">Date</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {withdrawals.map((w) => (
+                                                <tr key={w.id} className="border-t border-[#e2e8f0]">
+                                                    <td className="py-2 pr-3 font-semibold text-gray-900">
+                                                        {formatCurrency(w.amount_requested)}
+                                                    </td>
+                                                    <td className="py-2 pr-3 text-gray-600">{w.recipient_phone}</td>
+                                                    <td className="py-2 pr-3 text-gray-700">
+                                                        <span
+                                                            className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${methodDisplay(w.method).classes}`}
+                                                        >
+                                                            <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px]">
+                                                                {methodDisplay(w.method).badge}
+                                                            </span>
+                                                            {methodDisplay(w.method).label}
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-2 pr-3">
+                                                        <span
+                                                            className={`rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(w.status).classes}`}
+                                                        >
+                                                            {statusBadge(w.status).label}
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-2 pr-3 text-gray-600">{formatDate(w.created_at)}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                    {withdrawals.length === 0 && (
+                                        <p className="mt-2 text-xs text-gray-600">Aucun retrait pour le moment.</p>
+                                    )}
+                                </div>
+                            </section>
+
+                            <section id="payments-history" className="rounded-2xl bg-white p-6 shadow-lg">
+                                <h2 className="mb-3 flex items-center gap-2 text-xl font-bold text-gray-900">
+                                    <span>🧾</span> Paiements Mobile Money
+                                </h2>
+                                <div className="overflow-x-auto">
+                                    <table className="min-w-full text-sm">
+                                        <thead>
+                                            <tr className="text-left text-gray-600">
+                                                <th className="py-2 pr-3">Montant</th>
+                                                <th className="py-2 pr-3">Méthode</th>
+                                                <th className="py-2 pr-3">Téléphone</th>
+                                                <th className="py-2 pr-3">Statut</th>
+                                                <th className="py-2 pr-3">Réf</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {payments.map((p) => (
+                                                <tr key={p.id} className="border-t border-[#e2e8f0]">
+                                                    <td className="py-2 pr-3 font-semibold text-gray-900">
+                                                        {formatCurrency(p.amount)}
+                                                    </td>
+                                                    <td className="py-2 pr-3 text-gray-700">
+                                                        <span
+                                                            className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${methodDisplay(p.method).classes}`}
+                                                        >
+                                                            <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px]">
+                                                                {methodDisplay(p.method).badge}
+                                                            </span>
+                                                            {methodDisplay(p.method).label}
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-2 pr-3 text-gray-600">{p.recipient_phone ?? '—'}</td>
+                                                    <td className="py-2 pr-3">
+                                                        <span
+                                                            className={`rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(p.status).classes}`}
+                                                        >
+                                                            {statusBadge(p.status).label}
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-2 pr-3 text-gray-600">{p.transaction_id ?? '—'}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                    {payments.length === 0 && (
+                                        <p className="mt-2 text-xs text-gray-600">Aucun paiement déclenché.</p>
+                                    )}
                                 </div>
                             </section>
 

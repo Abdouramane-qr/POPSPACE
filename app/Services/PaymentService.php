@@ -184,7 +184,7 @@ class PaymentService
      * @return PaymentRequest
      * @throws \Exception
      */
-    public function requestWithdrawal(string $userId, int $amount, string $phone): PaymentRequest
+    public function requestWithdrawal(string $userId, int $amount, string $phone, ?string $method = null): PaymentRequest
     {
         try {
             DB::beginTransaction();
@@ -211,6 +211,7 @@ class PaymentService
                 'amount_available' => $balance->available_balance,
                 'recipient_phone' => $phone,
                 'status' => 'pending',
+                'method' => $method ?? $this->detectPaymentMethod($phone),
             ]);
 
             // Reserve the amount (deduct from available)
@@ -387,18 +388,24 @@ class PaymentService
      */
     private function callMobileMoneyAPI(Payment $payment): array
     {
-        // TODO: Implement real Mobile Money API integrations
-        // For now, return mock success
+        // Mock configurable via env to préparer l'intégration réelle
+        $successRate = (int) env('MOCK_PAYOUT_SUCCESS_RATE', 90);
+        $simulateDelayMs = (int) env('MOCK_PAYOUT_DELAY_MS', 0);
 
         Log::info('Mock Mobile Money API called', [
             'payment_id' => $payment->id,
             'method' => $payment->method,
             'amount' => $payment->amount,
-            'phone' => $payment->recipient_phone
+            'phone' => $payment->recipient_phone,
+            'success_rate' => $successRate,
+            'delay_ms' => $simulateDelayMs,
         ]);
 
-        // Mock: 95% success rate
-        $success = rand(1, 100) <= 95;
+        if ($simulateDelayMs > 0) {
+            usleep($simulateDelayMs * 1000);
+        }
+
+        $success = rand(1, 100) <= max(0, min(100, $successRate));
 
         if ($success) {
             return [

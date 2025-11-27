@@ -1,8 +1,10 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { POPSPACE_CLASSES, PAYS_AFRIQUE } from '@/lib/branding';
+import { type SharedData } from '@/types';
 import {
     Users,
     TrendingUp,
@@ -13,6 +15,7 @@ import {
     Award,
     UserPlus,
     Zap,
+    Building2,
 } from 'lucide-react';
 
 interface WelcomeProps {
@@ -20,12 +23,27 @@ interface WelcomeProps {
 }
 
 export default function Welcome({ canRegister = true }: WelcomeProps) {
+    const { flash } = usePage<SharedData>().props;
+    const { data, setData, post, processing, errors, reset } = useForm({
+        name: '',
+        email: '',
+        phone: '',
+        type: 'brand' as 'brand' | 'influencer' | 'parrain',
+    });
+
+    const submitLead = (e: FormEvent) => {
+        e.preventDefault();
+        post(route('leads.store'), {
+            onSuccess: () => reset(),
+        });
+    };
+
     return (
         <>
             <Head title="Bienvenue sur POPSPACE">
                 <meta
                     name="description"
-                    content="POPSPACE - La plateforme de marketing d'influence pour l'Afrique de l'Ouest. Connectez marques et influenceurs."
+                    content="POPSPACE - La plateforme de marketing d'influence pour l'Afrique de l'Ouest. Connectez marques et posteurs."
                 />
             </Head>
 
@@ -89,41 +107,42 @@ export default function Welcome({ canRegister = true }: WelcomeProps) {
                             </h1>
 
                             <p className="mx-auto mb-12 max-w-2xl text-xl text-white/90">
-                                Connectez marques et influenceurs. Gérez vos
+                                Connectez marques et posteurs. Gérez vos
                                 campagnes. Développez votre réseau avec notre système
                                 de parrainage unique POPP.
                             </p>
 
-                            <div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
-                                <Link href={route('register')}>
-                                    <Button
-                                        size="lg"
-                                        className="w-full rounded-2xl bg-white font-semibold text-[#217EFD] hover:bg-white/90 hover:shadow-[0_15px_35px_rgba(255,255,255,0.4)] sm:w-auto"
-                                    >
-                                        <UserPlus className="mr-2 h-5 w-5" />
-                                        Devenir Influenceur
-                                    </Button>
-                                </Link>
-                                <Link href={route('login')}>
-                                    <Button
-                                        size="lg"
-                                        variant="outline"
-                                        className="w-full rounded-2xl border-2 border-white/50 bg-white/10 text-white hover:bg-white/20 hover:border-white backdrop-blur-sm sm:w-auto"
-                                    >
-                                        <TrendingUp className="mr-2 h-5 w-5" />
-                                        Espace POP PARRAIN
-                                    </Button>
-                                </Link>
-                                <Link href="/admin">
-                                    <Button
-                                        size="lg"
-                                        variant="outline"
-                                        className="w-full rounded-2xl border-2 border-white text-white hover:bg-white/20 sm:w-auto"
-                                    >
-                                        <Award className="mr-2 h-5 w-5" />
-                                        Accès Admin
-                                    </Button>
-                                </Link>
+                            <div className="flex flex-col items-center justify-center gap-6 sm:flex-row">
+                                <div className="flex flex-col gap-3 rounded-2xl bg-white/10 p-4 backdrop-blur-sm border border-white/20">
+                                    <p className="text-sm uppercase tracking-wide text-white/70">Je suis une marque</p>
+                                    <div className="flex gap-3">
+                                        <Link href={route('login')}>
+                                            <Button
+                                                size="lg"
+                                                className="w-full rounded-2xl bg-white font-semibold text-[#217EFD] hover:bg-white/90 hover:shadow-[0_15px_35px_rgba(255,255,255,0.4)]"
+                                            >
+                                                <Building2 className="mr-2 h-5 w-5" />
+                                                Lancer une campagne
+                                            </Button>
+                                        </Link>
+                                    </div>
+                                    <p className="text-xs text-white/70">Accédez au tableau de bord campagne.</p>
+                                </div>
+                                <div className="flex flex-col gap-3 rounded-2xl bg-white/10 p-4 backdrop-blur-sm border border-white/20">
+                                    <p className="text-sm uppercase tracking-wide text-white/70">Je suis posteur</p>
+                                    <div className="flex gap-3">
+                                        <Link href={route('register')}>
+                                            <Button
+                                                size="lg"
+                                                className="w-full rounded-2xl bg-[#F9F9FF] font-semibold text-[#217EFD] hover:bg-white/90 hover:shadow-[0_15px_35px_rgba(255,255,255,0.35)]"
+                                            >
+                                                <UserPlus className="mr-2 h-5 w-5" />
+                                                Rejoindre POPSPACE
+                                            </Button>
+                                        </Link>
+                                    </div>
+                                    <p className="text-xs text-white/70">Inscription par code POPP, paiement Mobile Money.</p>
+                                </div>
                             </div>
 
                             {/* Stats */}
@@ -132,7 +151,7 @@ export default function Welcome({ canRegister = true }: WelcomeProps) {
                                     <Users className="mx-auto mb-3 h-10 w-10 text-white" />
                                     <div className="text-4xl font-bold">500+</div>
                                     <div className="text-sm text-white/80">
-                                        Influenceurs actifs
+                                        Posteurs actifs
                                     </div>
                                 </div>
                                 <div className="rounded-2xl bg-white/10 p-8 backdrop-blur-sm border border-white/20">
@@ -149,6 +168,116 @@ export default function Welcome({ canRegister = true }: WelcomeProps) {
                                         FCFA distribués
                                     </div>
                                 </div>
+                            </div>
+
+                            {/* Logos brands */}
+                            <div className="mt-10 flex flex-wrap items-center justify-center gap-3 text-white/80">
+                                {['Orange Money', 'Canal+', 'UBA', 'Moov Africa', 'Société Générale'].map((brand) => (
+                                    <div
+                                        key={brand}
+                                        className="rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm backdrop-blur-sm"
+                                    >
+                                        {brand}
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                {/* Section capture leads */}
+                <section className="bg-gradient-to-br from-white via-white to-blue-50 py-16">
+                    <div className="container mx-auto px-6">
+                        <div className="grid gap-8 lg:grid-cols-[1.3fr_1fr]">
+                            <div>
+                                <h2 className="text-4xl font-bold text-gray-900">Prêt à rejoindre POPSPACE ?</h2>
+                                <p className="mt-3 text-lg text-gray-600">
+                                    On active les comptes en direct : passez au bureau ou laissez vos coordonnées pour un rappel.
+                                    Le recrutement se fait par parrainage et rendez-vous.
+                                </p>
+                                <div className="mt-6 flex flex-wrap gap-3 text-sm text-gray-600">
+                                    <span className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-3 py-2 text-[#1a66d9]">
+                                        <Sparkles className="h-4 w-4" /> Activation en bureau ou parrainage
+                                    </span>
+                                    <span className="inline-flex items-center gap-2 rounded-full bg-green-50 px-3 py-2 text-green-700">
+                                        <CheckCircle className="h-4 w-4" /> Paiement Mobile Money
+                                    </span>
+                                    <span className="inline-flex items-center gap-2 rounded-full bg-amber-50 px-3 py-2 text-amber-700">
+                                        <Target className="h-4 w-4" /> Briefs et reporting inclus
+                                    </span>
+                                    <span className="inline-flex items-center gap-2 rounded-full bg-gray-100 px-3 py-2 text-gray-700">
+                                        <Building2 className="h-4 w-4" /> Bureau : Ouaga, Zone 4, lun-ven 9h-17h
+                                    </span>
+                                </div>
+                            </div>
+                            <div className="rounded-2xl bg-white p-6 shadow-lg ring-1 ring-gray-100">
+                                {flash?.success && (
+                                    <div className="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+                                        {flash.success}
+                                    </div>
+                                )}
+                                <form className="space-y-4" onSubmit={submitLead}>
+                                    <div>
+                                        <label className="text-sm font-semibold text-gray-700">Nom complet</label>
+                                        <input
+                                            type="text"
+                                            className="mt-1 w-full rounded-xl border border-gray-200 px-4 py-2 text-sm focus:border-[#217EFD] focus:ring-2 focus:ring-[#217EFD]/20"
+                                            placeholder="Votre nom"
+                                            value={data.name}
+                                            onChange={(e) => setData('name', e.target.value)}
+                                        />
+                                        {errors.name && <p className="mt-1 text-xs text-red-600">{errors.name}</p>}
+                                    </div>
+                                    <div className="grid gap-4 md:grid-cols-2">
+                                        <div>
+                                            <label className="text-sm font-semibold text-gray-700">Email</label>
+                                            <input
+                                                type="email"
+                                                className="mt-1 w-full rounded-xl border border-gray-200 px-4 py-2 text-sm focus:border-[#217EFD] focus:ring-2 focus:ring-[#217EFD]/20"
+                                                placeholder="vous@example.com"
+                                                value={data.email}
+                                                onChange={(e) => setData('email', e.target.value)}
+                                            />
+                                            {errors.email && <p className="mt-1 text-xs text-red-600">{errors.email}</p>}
+                                        </div>
+                                        <div>
+                                            <label className="text-sm font-semibold text-gray-700">Téléphone</label>
+                                            <input
+                                                type="tel"
+                                                className="mt-1 w-full rounded-xl border border-gray-200 px-4 py-2 text-sm focus:border-[#217EFD] focus:ring-2 focus:ring-[#217EFD]/20"
+                                                placeholder="+226 ..."
+                                                value={data.phone}
+                                                onChange={(e) => setData('phone', e.target.value)}
+                                            />
+                                            {errors.phone && <p className="mt-1 text-xs text-red-600">{errors.phone}</p>}
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="text-sm font-semibold text-gray-700">Je suis</label>
+                                        <select
+                                            className="mt-1 w-full rounded-xl border border-gray-200 px-4 py-2 text-sm focus:border-[#217EFD] focus:ring-2 focus:ring-[#217EFD]/20"
+                                            value={data.type}
+                                            onChange={(e) =>
+                                                setData('type', e.target.value as 'brand' | 'influencer' | 'parrain')
+                                            }
+                                        >
+                                            <option value="brand">Une marque / agence</option>
+                                            <option value="influencer">Un posteur</option>
+                                            <option value="parrain">Un POP Parrain</option>
+                                        </select>
+                                        {errors.type && <p className="mt-1 text-xs text-red-600">{errors.type}</p>}
+                                    </div>
+                                    <Button
+                                        type="submit"
+                                        disabled={processing}
+                                        className="w-full rounded-xl bg-[#217EFD] text-white hover:bg-[#1a66d9] disabled:opacity-70"
+                                    >
+                                        Être recontacté
+                                    </Button>
+                                    <p className="text-xs text-gray-500">
+                                        En soumettant, vous acceptez d’être contacté par POPSPACE (email ou téléphone).
+                                    </p>
+                                </form>
                             </div>
                         </div>
                     </div>
@@ -237,14 +366,14 @@ export default function Welcome({ canRegister = true }: WelcomeProps) {
                                 </CardContent>
                             </Card>
 
-                            {/* Influenceur */}
+                            {/* Posteur */}
                             <Card className="border-2 border-green-200 bg-white transition-all hover:border-green-400 hover:shadow-[0_20px_60px_rgba(34,197,94,0.2)] hover:-translate-y-2">
                                 <CardHeader>
                                     <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-green-500 to-green-600 shadow-lg">
                                         <Zap className="h-8 w-8 text-white" />
                                     </div>
                                     <CardTitle className="text-3xl text-gray-900">
-                                        Influenceur
+                                        Posteur
                                     </CardTitle>
                                     <CardDescription className="text-base">
                                         Créateur de contenu et ambassadeur
@@ -305,7 +434,7 @@ export default function Welcome({ canRegister = true }: WelcomeProps) {
                                     <span className="text-4xl font-bold">2</span>
                                 </div>
                                 <h3 className="mb-3 text-2xl font-bold">
-                                    Invitez des influenceurs
+                                    Invitez des posteurs
                                 </h3>
                                 <p className="text-white/80">
                                     Partagez vos codes avec des créateurs de contenu qualifiés
@@ -341,7 +470,7 @@ export default function Welcome({ canRegister = true }: WelcomeProps) {
                             ))}
                         </div>
                         <p className="text-center text-sm text-white/70">
-                            © 2025 POPSPACE - Plateforme certifiée pour influenceurs africains
+                            © 2025 POPSPACE - Plateforme certifiée pour posteurs africains
                             <br />
                             Tous droits réservés
                         </p>

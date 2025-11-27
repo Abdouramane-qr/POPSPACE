@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Models\SocialAccount;
+use App\Models\SocialMediaView;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Facades\DB;
@@ -13,24 +14,50 @@ class SocialMediaViewsWidget extends BaseWidget
 
     protected function getStats(): array
     {
-        // Récupérer les vues totales par plateforme
-        $viewsByPlatform = SocialAccount::select('platform', DB::raw('SUM(story_views_count) as total_views'))
-            ->where('is_active', true)
+        // Vues du jour (table dédiée). Fallback sur SocialAccount si aucune donnée datée.
+        $todayViewsByPlatform = SocialMediaView::select('platform', DB::raw('SUM(views) as total_views'))
+            ->whereDate('viewed_on', now()->toDateString())
             ->groupBy('platform')
             ->pluck('total_views', 'platform')
             ->toArray();
 
-        // Plateformes principales
-        $snapchatViews = $viewsByPlatform['snapchat'] ?? 0;
-        $whatsappViews = $viewsByPlatform['whatsapp'] ?? 0;
-        $instagramViews = $viewsByPlatform['instagram'] ?? 0;
-        $facebookViews = $viewsByPlatform['facebook'] ?? 0;
-        $youtubeViews = $viewsByPlatform['youtube'] ?? 0;
+        // Fallback si aucune donnée quotidienne n'est présente
+        if (empty($todayViewsByPlatform)) {
+            $todayViewsByPlatform = SocialAccount::select('platform', DB::raw('SUM(story_views_count) as total_views'))
+                ->where('is_active', true)
+                ->groupBy('platform')
+                ->pluck('total_views', 'platform')
+                ->toArray();
+        }
 
-        // Total global
-        $totalViews = array_sum($viewsByPlatform);
+        // Plateformes principales (vues du jour)
+        $snapchatViews = $todayViewsByPlatform['snapchat'] ?? 0;
+        $whatsappViews = $todayViewsByPlatform['whatsapp'] ?? 0;
+        $instagramViews = $todayViewsByPlatform['instagram'] ?? 0;
+        $facebookViews = $todayViewsByPlatform['facebook'] ?? 0;
+        $youtubeViews = $todayViewsByPlatform['youtube'] ?? 0;
+
+        // Totaux
+        $totalViewsToday = array_sum($todayViewsByPlatform);
+        $totalViewsAllTime = SocialMediaView::sum('views');
+        if ($totalViewsAllTime === 0) {
+            $totalViewsAllTime = SocialAccount::sum('story_views_count');
+        }
+        $totalViews = $totalViewsAllTime;
 
         return [
+            Stat::make('Vues du jour', number_format($totalViewsToday, 0, ',', ' '))
+                ->description('Toutes plateformes aujourd’hui')
+                ->descriptionIcon('heroicon-o-sparkles')
+                ->color('primary')
+                ->chart([
+                    intval($totalViewsToday * 0.6),
+                    intval($totalViewsToday * 0.7),
+                    intval($totalViewsToday * 0.8),
+                    intval($totalViewsToday * 0.9),
+                    $totalViewsToday,
+                ]),
+
             Stat::make('Snapchat', number_format($snapchatViews, 0, ',', ' '))
                 ->description('Vues totales Snapchat')
                 ->descriptionIcon('heroicon-o-camera')
@@ -102,17 +129,17 @@ class SocialMediaViewsWidget extends BaseWidget
                 ]),
 
             Stat::make('Total Toutes Plateformes', number_format($totalViews, 0, ',', ' '))
-                ->description('Vues cumulées sur tous les réseaux')
+                ->description('Vues cumulées sur tous les réseaux (all time)')
                 ->descriptionIcon('heroicon-o-chart-bar')
                 ->color('success')
                 ->chart([
-                    intval($totalViews * 0.7),
-                    intval($totalViews * 0.75),
-                    intval($totalViews * 0.8),
-                    intval($totalViews * 0.85),
-                    intval($totalViews * 0.9),
-                    intval($totalViews * 0.95),
-                    $totalViews
+                    intval($totalViewsAllTime * 0.7),
+                    intval($totalViewsAllTime * 0.75),
+                    intval($totalViewsAllTime * 0.8),
+                    intval($totalViewsAllTime * 0.85),
+                    intval($totalViewsAllTime * 0.9),
+                    intval($totalViewsAllTime * 0.95),
+                    $totalViewsAllTime
                 ]),
         ];
     }

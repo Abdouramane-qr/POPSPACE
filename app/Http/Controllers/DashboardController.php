@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Opportunity;
 use App\Models\Collaboration;
+use App\Models\PaymentRequest;
+use App\Models\Payment;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
@@ -114,6 +116,39 @@ class DashboardController extends Controller
                 ->count(),
         ];
 
+        $withdrawals = PaymentRequest::where('user_id', $user->id)
+            ->latest()
+            ->take(10)
+            ->get()
+            ->map(function ($request) {
+                return [
+                    'id' => $request->id,
+                    'amount_requested' => $request->amount_requested,
+                    'status' => $request->status,
+                    'recipient_phone' => $request->recipient_phone,
+                    'method' => $request->method,
+                    'created_at' => $request->created_at,
+                    'reviewed_at' => $request->reviewed_at,
+                ];
+            });
+
+        $payments = Payment::where('user_id', $user->id)
+            ->where('type', 'withdrawal')
+            ->latest()
+            ->take(10)
+            ->get()
+            ->map(function ($payment) {
+                return [
+                    'id' => $payment->id,
+                    'amount' => $payment->amount,
+                    'status' => $payment->status,
+                    'method' => $payment->method,
+                    'recipient_phone' => $payment->recipient_phone,
+                    'transaction_id' => $payment->transaction_id,
+                    'created_at' => $payment->created_at,
+                ];
+            });
+
         // Utiliser le dashboard simplifié qui fonctionne
         return Inertia::render('dashboard-simple', [
             'user_status' => $user->status,
@@ -124,6 +159,8 @@ class DashboardController extends Controller
                 'can_withdraw' => $balance->can_withdraw,
             ],
             'stats' => $stats,
+            'withdrawals' => $withdrawals,
+            'payments' => $payments,
         ]);
     }
 }

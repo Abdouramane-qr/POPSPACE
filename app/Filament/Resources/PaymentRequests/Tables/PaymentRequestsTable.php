@@ -15,6 +15,7 @@ use App\Models\ActivityLog;
 use App\Models\Payment;
 use Filament\Forms;
 use App\Services\Payments\PaymentGateway;
+use App\Services\PaymentService;
 
 class PaymentRequestsTable
 {
@@ -34,6 +35,24 @@ class PaymentRequestsTable
                     ->sortable(),
                 TextColumn::make('recipient_phone')
                     ->searchable(),
+                BadgeColumn::make('method')
+                    ->label('Méthode')
+                    ->colors([
+                        'warning' => 'orange_money',
+                        'primary' => 'moov_money',
+                        'info' => 'wave',
+                        'success' => 'coris_money',
+                    ])
+                    ->formatStateUsing(function (?string $state): string {
+                        return match ($state) {
+                            'orange_money' => 'Orange Money',
+                            'moov_money' => 'Moov Money',
+                            'wave' => 'Wave',
+                            'coris_money' => 'Coris Money',
+                            default => 'N/A',
+                        };
+                    })
+                    ->sortable(),
                 TextColumn::make('reviewed_by'),
                 TextColumn::make('reviewed_at')
                     ->dateTime()
@@ -55,6 +74,10 @@ class PaymentRequestsTable
                         'danger' => 'rejected',
                         'primary' => 'paid',
                     ]),
+                TextColumn::make('amount_reserved')
+                    ->label('Montant réservé')
+                    ->formatStateUsing(fn ($record) => number_format($record->amount_requested) . ' FCFA')
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('status')
@@ -63,6 +86,14 @@ class PaymentRequestsTable
                         'approved' => 'Approuvé',
                         'rejected' => 'Rejeté',
                         'paid' => 'Payé',
+                    ]),
+                SelectFilter::make('method')
+                    ->label('Méthode de paiement')
+                    ->options([
+                        'orange_money' => 'Orange Money',
+                        'moov_money' => 'Moov Money',
+                        'coris_money' => 'Coris Money',
+                        'wave' => 'Wave',
                     ]),
             ])
             ->recordActions([
@@ -98,6 +129,39 @@ class PaymentRequestsTable
                             'properties' => [],
                         ]);
                         Log::info('Payment request rejected', ['id' => $record->id, 'by' => auth()->id()]);
+                    }),
+                Action::make('markFailed')
+                    ->icon('heroicon-m-x-circle')
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->visible(fn ($record) => in_array($record->status, ['approved', 'pending']))
+                    ->action(function ($record, array $data) {
+                        $record->update([
+                            'status' => 'rejected',
+                            'rejection_reason' => 'Marqué échoué par admin',
+                            'reviewed_by' => auth()->id(),
+                            'reviewed_at' => now(),
+                        ]);
+
+                        if ($record->user_id && $record->amount_requested) {
+                            // Refund reserved balance
+                            app(PaymentService::class)
+                                ->getUserBalance($record->user_id)
+                                ->refundRejectedWithdrawal($record->amount_requested);
+                        }
+
+                        ActivityLog::create([
+                            'user_id' => auth()->id(),
+                            'action' => 'payment_request_failed_manual',
+                            'subject_type' => $record::class,
+                            'subject_id' => $record->id,
+                            'properties' => [],
+                        ]);
+
+                        Log::info('Payment request manually failed', [
+                            'id' => $record->id,
+                            'by' => auth()->id(),
+                        ]);
                     }),
                 Action::make('markPaid')
                     ->icon('heroicon-m-banknotes')

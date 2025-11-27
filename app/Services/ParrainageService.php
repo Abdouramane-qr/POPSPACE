@@ -185,13 +185,24 @@ class ParrainageService
      */
     public function generateCodeForParrain(
         string $parrainId,
-        int $maxUses = 1,
-        int $expiresInDays = 30
+        ?int $maxUses = 1,
+        ?int $expiresInDays = 30,
+        bool $isMasterCode = false
     ): InvitationCode {
         // Verify user is a parrain
         $parrain = User::findOrFail($parrainId);
         if (!$parrain->isParrain()) {
             throw new \Exception('User is not a POP PARRAIN');
+        }
+
+        if ($isMasterCode) {
+            $existingMaster = InvitationCode::where('parrain_id', $parrainId)
+                ->where('is_master_code', true)
+                ->first();
+
+            if ($existingMaster) {
+                return $existingMaster;
+            }
         }
 
         // Generate unique code: POPP2025-ABCD12
@@ -202,9 +213,10 @@ class ParrainageService
             'status' => 'unused',
             'parrain_id' => $parrainId,
             'generated_by' => $parrainId,
-            'expires_at' => now()->addDays($expiresInDays),
-            'max_uses' => $maxUses,
+            'expires_at' => $isMasterCode || $expiresInDays === null ? null : now()->addDays($expiresInDays),
+            'max_uses' => $isMasterCode ? null : $maxUses,
             'current_uses' => 0,
+            'is_master_code' => $isMasterCode,
         ]);
     }
 
