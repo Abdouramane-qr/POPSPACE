@@ -1,15 +1,20 @@
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertCircleIcon } from 'lucide-react';
+import { BaseComponentProps } from '@/types/components';
 
-export default function AlertError({
-    errors,
-    title,
-}: {
+interface AlertErrorProps extends BaseComponentProps {
     errors: string[];
     title?: string;
-}) {
+}
+
+export default function AlertError({ 
+    errors, 
+    title,
+    className,
+    ...props
+}: AlertErrorProps) {
     return (
-        <Alert variant="destructive">
+        <Alert variant="destructive" className={className} {...props}>
             <AlertCircleIcon />
             <AlertTitle>{title || 'Something went wrong.'}</AlertTitle>
             <AlertDescription>
