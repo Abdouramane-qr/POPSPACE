@@ -1,0 +1,28 @@
+// Fichier d'export central pour tous les composants UI
+// Ce fichier permet d'importer facilement les composants avec une seule ligne
+
+export * from './alert';
+export * from './avatar';
+export * from './badge';
+export * from './breadcrumb';
+export * from './button';
+export * from './card';
+export * from './checkbox';
+export * from './collapsible';
+export * from './dialog';
+export * from './dropdown-menu';
+export * from './icon';
+export * from './input';
+export * from './input-otp';
+export * from './label';
+export * from './navigation-menu';
+export * from './placeholder-pattern';
+export * from './select';
+export * from './separator';
+export * from './sheet';
+export * from './sidebar';
+export * from './skeleton';
+export * from './spinner';
+export * from './toggle';
+export * from './toggle-group';
+export * from './tooltip';
